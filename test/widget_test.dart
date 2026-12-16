@@ -1,30 +1,57 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:stoq/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  testWidgets('Stoq opens the login screen with interactive controls', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(402, 874));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MyApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('Stoq'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNWidgets(2));
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    await tester.tap(find.byTooltip('Lihat password'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText).last).obscureText,
+      isFalse,
+    );
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    final supervisor = find.text('Demo Supervisor');
+    await tester.ensureVisible(supervisor);
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    final toko = find.text('Demo Toko');
+    await tester.ensureVisible(toko);
+    await tester.tap(toko);
+    await tester.pumpAndSettle();
+    expect(
+      find.ancestor(
+        of: find.byIcon(Icons.check),
+        matching: find.byType(InkWell),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<EditableText>(find.byType(EditableText).first)
+          .controller
+          .text,
+      'toko@stoq.example',
+    );
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText).last).obscureText,
+      isTrue,
+    );
+    final selectedCard = find.ancestor(
+      of: toko,
+      matching: find.byType(InkWell),
+    );
+    expect(
+      find.descendant(of: selectedCard, matching: find.byIcon(Icons.check)),
+      findsOneWidget,
+    );
   });
 }
