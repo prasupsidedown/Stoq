@@ -228,11 +228,15 @@ class _LoginScreenState extends State<LoginScreen> {
                         const Row(
                           children: [
                             Expanded(child: Divider(color: _outline)),
-                            Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 15),
-                              child: Text(
-                                'Atau coba akun demo',
-                                style: TextStyle(color: _muted, fontSize: 14),
+                            Flexible(
+                              flex: 4,
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 15),
+                                child: Text(
+                                  'Atau coba akun demo',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(color: _muted, fontSize: 14),
+                                ),
                               ),
                             ),
                             Expanded(child: Divider(color: _outline)),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'LoginScreen.dart';
+import 'intro_theme.dart';
+import 'splash_screen.dart';
 
 void main() => runApp(const MyApp());
 
@@ -13,10 +14,10 @@ class MyApp extends StatelessWidget {
       title: 'Stoq',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorSchemeSeed: loginAccent,
+        colorSchemeSeed: introLime,
         fontFamily: 'Instrument Sans',
       ),
-      home: const LoginScreen(),
+      home: const SplashScreen(),
     );
   }
 }
