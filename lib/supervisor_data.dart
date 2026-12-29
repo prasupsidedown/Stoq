@@ -1,10 +1,5 @@
 part of 'dashboard_screen.dart';
 
-class DemoWorkspace {
-  final _sales = _SalesData();
-  final _supervisor = _SupervisorData();
-}
-
 const _supervisorTabs = [_Tab.home, _Tab.stock, _Tab.team, _Tab.ai];
 const _hub = 'Gudang Sidoarjo';
 const _immortal = 'Toko Immortal';
@@ -82,8 +77,12 @@ class _AuditEntry {
 }
 
 class _SupervisorData {
-  _SupervisorData() {
-    _createPlan();
+  _SupervisorData({bool empty = false}) {
+    if (empty) {
+      audit.clear();
+    } else {
+      _createPlan();
+    }
   }
 
   final reports = [
@@ -120,6 +119,7 @@ class _SupervisorData {
   int _nextReport = 22;
   _DistributionPlan? current;
   bool calculating = false, calculationFailed = false;
+  _TokoOrder? failedOrder;
 
   int get pendingReports =>
       reports.where((report) => report.status == _ReportStatus.pending).length;
@@ -236,17 +236,22 @@ class _SupervisorData {
     return true;
   }
 
-  Future<void> recalculate({_DistributionPlan? replacing}) async {
+  Future<void> recalculate({
+    _DistributionPlan? replacing,
+    _TokoOrder? order,
+    int reserved = 0,
+  }) async {
     if (calculating) return;
     calculating = true;
     calculationFailed = false;
     await Future<void>.delayed(const Duration(milliseconds: 550));
-    final newPlan = _createPlan();
+    final newPlan = _createPlan(order: order, reserved: reserved);
+    failedOrder = newPlan == null ? order : null;
     if (newPlan == null) {
       calculationFailed = true;
     } else if (replacing?.status == _PlanStatus.pending) {
       replacing!.status = _PlanStatus.replanning;
-      replacing.reason = 'Diganti ${newPlan.id} karena stok berubah.';
+      replacing.reason = 'Diganti dengan rencana ${newPlan.id}.';
       audit.insert(
         1,
         _AuditEntry(
@@ -259,44 +264,69 @@ class _SupervisorData {
     calculating = false;
   }
 
-  _DistributionPlan? _createPlan() {
+  _DistributionPlan? _createPlan({_TokoOrder? order, int reserved = 0}) {
     final id = 'AI-${_nextPlan.toString().padLeft(3, '0')}';
     final tea = (stock[(_hub, _tea)] ?? 0).clamp(0, 10);
     final coffee = (stock[(_hub, _coffee)] ?? 0).clamp(0, 6);
-    if (tea + coffee == 0) return null;
+    final allocated = order == null
+        ? 0
+        : order.retur
+        ? order.units
+        : ((stock[(_hub, order.product)] ?? 0) - reserved).clamp(
+            0,
+            order.units,
+          );
+    if (order == null ? tea + coffee == 0 : !order.waiting || allocated == 0) {
+      return null;
+    }
     _nextPlan++;
     final plan = _DistributionPlan(id, stockRevision, [
-      _SalesJob(
-        '$id-01',
-        'Pengiriman Barang',
-        _immortal,
-        _SalesJob.delivery.address,
-        _SalesJob.delivery.time,
-        {if (tea > 0) _tea: tea, if (coffee > 0) _coffee: coffee},
-        planId: id,
-        origin: _hub,
-      ),
-      _SalesJob(
-        '$id-02',
-        'Realokasi Stok',
-        'Toko Mekar',
-        'Toko Mekar, Sidoarjo',
-        '11.00–12.00',
-        const {_tea: 8},
-        planId: id,
-        origin: 'Toko Sejahtera',
-      ),
-      _SalesJob(
-        '$id-03',
-        'Pengambilan Retur',
-        _mexico,
-        _SalesJob.pickup.address,
-        _SalesJob.pickup.time,
-        _SalesJob.pickup.items,
-        planId: id,
-        origin: _mexico,
-        pickupJob: true,
-      ),
+      if (order != null)
+        _SalesJob(
+          '$id-01',
+          order.retur ? 'Pengambilan Retur' : 'Pengiriman Barang',
+          _immortal,
+          _SalesJob.delivery.address,
+          _SalesJob.delivery.time,
+          {order.product: allocated},
+          planId: id,
+          origin: order.retur ? _immortal : _hub,
+          pickupJob: order.retur,
+          order: order,
+        )
+      else ...[
+        _SalesJob(
+          '$id-01',
+          'Pengiriman Barang',
+          _immortal,
+          _SalesJob.delivery.address,
+          _SalesJob.delivery.time,
+          {if (tea > 0) _tea: tea, if (coffee > 0) _coffee: coffee},
+          planId: id,
+          origin: _hub,
+        ),
+        _SalesJob(
+          '$id-02',
+          'Realokasi Stok',
+          'Toko Mekar',
+          'Toko Mekar, Sidoarjo',
+          '11.00–12.00',
+          const {_tea: 8},
+          planId: id,
+          origin: 'Toko Sejahtera',
+        ),
+        _SalesJob(
+          '$id-03',
+          'Pengambilan Retur',
+          _mexico,
+          _SalesJob.pickup.address,
+          _SalesJob.pickup.time,
+          _SalesJob.pickup.items,
+          planId: id,
+          origin: _mexico,
+          pickupJob: true,
+        ),
+      ],
     ]);
     current = plan;
     audit.insert(

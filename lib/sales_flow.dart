@@ -34,11 +34,13 @@ class _SalesJob {
     this.pickupJob = false,
     this.planId,
     this.origin,
+    this.order,
   });
   final String id, title, store, address, time;
   final Map<String, int> items;
   final bool pickupJob;
   final String? planId, origin;
+  final _TokoOrder? order;
   bool get deliveryJob => !pickupJob;
   int get units => items.values.fold(0, (a, b) => a + b);
   String get reference => '$id · $store';
@@ -73,12 +75,18 @@ class _SalesActivity {
 }
 
 class _SalesData {
-  final jobs = [_SalesJob.delivery, _SalesJob.pickup];
+  _SalesData({bool empty = false})
+    : jobs = empty ? [] : [_SalesJob.delivery, _SalesJob.pickup],
+      _baseline = !empty;
+
+  final List<_SalesJob> jobs;
+  final bool _baseline;
   final completed = <_SalesJob, _SalesActivity>{};
   final recent = <_SalesActivity>[];
   final stock = <(String, String), int>{};
-  int get completedCount => 8 + completed.length;
-  int get taskCount => 12 + jobs.where((job) => job.planId != null).length;
+  int get completedCount => (_baseline ? 8 : 0) + completed.length;
+  int get taskCount =>
+      (_baseline ? 12 : 0) + jobs.where((job) => job.planId != null).length;
   _SalesJob? get next =>
       jobs.where((job) => !completed.containsKey(job)).firstOrNull;
 
@@ -171,7 +179,9 @@ extension _SalesPages on _DashboardScreenState {
       _tab == _Tab.tasks ? 'Penugasan AI Agent' : 'Riwayat Aktivitas';
   String get _salesTabSubtitle {
     if (_tab != _Tab.tasks) return 'Lihat aktivitas lapangan yang tercatat.';
-    final pending = _salesData.jobs.length - _salesData.completed.length;
+    final pending = _readFor(_Tab.tasks)?.hasCache == false
+        ? 0
+        : _salesData.jobs.length - _salesData.completed.length;
     return pending == 0
         ? 'Tugas hari ini · Rute Waru'
         : '$pending tugas untuk Rute Waru, disetujui supervisor.';
@@ -193,6 +203,10 @@ extension _SalesPages on _DashboardScreenState {
       Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (page) => _SalesStockReport(
+            takeFault: _workspace._takeReportFault,
+            simulateSave:
+                _workspace.scenario == DemoScenario.saveFailure ||
+                _workspace.scenario == DemoScenario.saveUncertain,
             stock: _salesData.stock,
             revision: revision,
             revisions: _spv.reports
@@ -209,9 +223,14 @@ extension _SalesPages on _DashboardScreenState {
                 photos,
                 revision: revision,
               );
-              if (report == null) return;
-              _saveSales(page, () => _salesData.recordStock(report));
+              if (report == null) return null;
+              late _SalesActivity entry;
+              _updateDashboard(() => entry = _salesData.recordStock(report));
+              return entry;
             },
+            onSaved: (entry) => Navigator.of(page).pushReplacement<void, void>(
+              MaterialPageRoute(builder: (_) => _salesResult(entry)),
+            ),
           ),
         ),
       );
@@ -243,11 +262,27 @@ extension _SalesPages on _DashboardScreenState {
     ),
   );
 
-  List<Widget> _salesTasks() => [
-    for (final job in _salesData.jobs) ...[_salesTaskCard(job), _space],
+  List<Widget> _salesTasks({bool disabled = false}) => [
+    if (_salesData.jobs.isEmpty) ...[
+      const _HandoffStateCard(
+        'Belum ada tugas hari ini',
+        'Tugas akan muncul setelah Supervisor menyetujui rencana distribusi.',
+        'stoq-clipboard',
+      ),
+      _space,
+      ..._handoffShortcuts(false),
+    ],
+    for (final job in _salesData.jobs) ...[
+      _salesTaskCard(job, disabled: disabled),
+      _space,
+    ],
   ];
 
-  Widget _salesTaskCard(_SalesJob job, {bool compact = false}) {
+  Widget _salesTaskCard(
+    _SalesJob job, {
+    bool compact = false,
+    bool disabled = false,
+  }) {
     final done = _salesData.completed[job];
     return _SalesPanel(
       children: [
@@ -269,6 +304,11 @@ extension _SalesPages on _DashboardScreenState {
               style: _body(13, color: _green, bold: true),
             ),
           ],
+          if (job.order case final order?)
+            Text(
+              'Asal transaksi ${order.entry.id}${order.shipmentId == null ? '' : ' · Kiriman ${order.shipmentId}'}',
+              style: _body(13),
+            ),
           const SizedBox(height: 12),
           _salesPair(
             job.deliveryJob ? 'Muatan' : 'Target pengambilan',
@@ -283,7 +323,7 @@ extension _SalesPages on _DashboardScreenState {
             done == null
                 ? job.open
                 : 'Lihat bukti ${job.deliveryJob ? 'penyerahan' : 'pengambilan'}',
-            () => _openSalesJob(job),
+            disabled ? null : () => _openSalesJob(job),
             primary: false,
           ),
         ],
@@ -394,7 +434,7 @@ extension _SalesPages on _DashboardScreenState {
           onTab: _goSalesTab,
           onSave: (counts, note) {
             if (_salesData.completed.containsKey(job)) return;
-            _saveSales(page, () => _salesData.recordJob(job, counts, note));
+            _saveSales(page, () => _workspace._recordJob(job, counts, note));
           },
         ),
       ),

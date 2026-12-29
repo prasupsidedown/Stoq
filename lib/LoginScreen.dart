@@ -18,6 +18,7 @@ const _glass = Color(0xB8FFFFFF);
 const _outline = Colors.white;
 const _selectedFill = Color(0xB8D4FB99);
 const _green = Color(0xFF36551F);
+const _danger = Color(0xFF852421);
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, this.onLogin, this.onDemoSelected});
@@ -33,9 +34,10 @@ class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController(text: DemoRole.supervisor.email);
   final _password = TextEditingController();
-  final _workspace = DemoWorkspace();
+  var _workspace = DemoWorkspace();
   DemoRole _selectedRole = DemoRole.supervisor;
   bool _hidePassword = true;
+  bool _credentialsRejected = false, _offline = false, _offlineUsed = false;
 
   bool get _isDemo =>
       widget.onLogin == null && _email.text.trim() == _selectedRole.email;
@@ -48,6 +50,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _submit() {
+    if (_credentialsRejected) return;
     if (!_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     final onLogin = widget.onLogin;
@@ -56,7 +59,23 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
     if (_isDemo) {
+      if (_workspace.scenario == DemoScenario.badCredentials &&
+          _password.text.isNotEmpty) {
+        setState(() {
+          _credentialsRejected = true;
+          _hidePassword = true;
+        });
+        return;
+      }
+      if (_workspace.scenario == DemoScenario.loginOffline && !_offlineUsed) {
+        setState(() {
+          _offline = true;
+          _offlineUsed = true;
+        });
+        return;
+      }
       _password.clear();
+      if (_offline) setState(() => _offline = false);
       final role = _selectedRole;
       Navigator.of(context).push<void>(
         MaterialPageRoute(
@@ -68,6 +87,46 @@ class _LoginScreenState extends State<LoginScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Login belum terhubung. Pilih akun demo.')),
     );
+  }
+
+  Future<void> _chooseScenario() async {
+    FocusScope.of(context).unfocus();
+    final scenario = await showModalBottomSheet<DemoScenario>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const ListTile(
+                title: Text('Skenario handoff'),
+                subtitle: Text(
+                  'Memilih skenario memulai ulang data sesi demo.',
+                ),
+              ),
+              for (final scenario in DemoScenario.values)
+                ListTile(
+                  selected: scenario == _workspace.scenario,
+                  title: Text(scenario.label),
+                  subtitle: Text(scenario.description),
+                  onTap: () => Navigator.pop(sheet, scenario),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || scenario == null) return;
+    setState(() {
+      _workspace = DemoWorkspace(scenario);
+      _offline = _offlineUsed = _credentialsRejected = false;
+      _password.clear();
+      _hidePassword = true;
+    });
   }
 
   @override
@@ -103,7 +162,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               _fieldLabel('Email'),
                               TextFormField(
                                 controller: _email,
-                                onChanged: (_) => setState(() {}),
+                                onChanged: (_) => setState(
+                                  () => _credentialsRejected = false,
+                                ),
                                 style: const TextStyle(
                                   fontSize: 16,
                                   letterSpacing: 0,
@@ -124,6 +185,13 @@ class _LoginScreenState extends State<LoginScreen> {
                               _fieldLabel('Password'),
                               TextFormField(
                                 controller: _password,
+                                onChanged: (_) {
+                                  if (_credentialsRejected) {
+                                    setState(
+                                      () => _credentialsRejected = false,
+                                    );
+                                  }
+                                },
                                 style: const TextStyle(
                                   fontSize: 16,
                                   letterSpacing: 0,
@@ -142,6 +210,14 @@ class _LoginScreenState extends State<LoginScreen> {
                                           ? 'Opsional untuk demo'
                                           : 'Masukkan password',
                                     ).copyWith(
+                                      errorText: _credentialsRejected
+                                          ? 'Email atau kata sandi tidak cocok.'
+                                          : null,
+                                      errorMaxLines: 3,
+                                      errorStyle: const TextStyle(
+                                        color: _danger,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                       suffixIcon: Padding(
                                         padding:
                                             const EdgeInsetsDirectional.only(
@@ -163,9 +239,24 @@ class _LoginScreenState extends State<LoginScreen> {
                                       ),
                                     ),
                               ),
+                              if (_offline) ...[
+                                const SizedBox(height: 12),
+                                Semantics(
+                                  liveRegion: true,
+                                  child: const Text(
+                                    'Tidak bisa terhubung. Periksa koneksi lalu coba lagi.',
+                                    style: TextStyle(
+                                      color: _danger,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 28),
                               FilledButton(
-                                onPressed: _submit,
+                                onPressed: _credentialsRejected
+                                    ? null
+                                    : _submit,
                                 style: FilledButton.styleFrom(
                                   backgroundColor: loginAccent,
                                   foregroundColor: _ink,
@@ -178,7 +269,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
-                                child: const Text('Masuk'),
+                                child: Text(_offline ? 'Coba lagi' : 'Masuk'),
                               ),
                             ],
                           ),
@@ -218,9 +309,24 @@ class _LoginScreenState extends State<LoginScreen> {
                                   _hidePassword = true;
                                 }
                                 _selectedRole = role;
+                                _credentialsRejected = _offline = false;
                               });
                               widget.onDemoSelected?.call(role);
                             },
+                          ),
+                        ),
+                      if (widget.onLogin == null)
+                        TextButton(
+                          onPressed: _chooseScenario,
+                          style: TextButton.styleFrom(
+                            foregroundColor: stoqInk,
+                            minimumSize: const Size(48, 48),
+                          ),
+                          child: Text(
+                            _workspace.scenario == DemoScenario.normal
+                                ? 'Skenario handoff'
+                                : 'Skenario handoff · ${_workspace.scenario.label}',
+                            textAlign: TextAlign.center,
                           ),
                         ),
                     ],
@@ -259,6 +365,10 @@ InputDecoration _fieldDecoration(String hint) {
     contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
     border: border,
     enabledBorder: border,
+    errorBorder: border.copyWith(borderSide: const BorderSide(color: _danger)),
+    focusedErrorBorder: border.copyWith(
+      borderSide: const BorderSide(color: _danger, width: 2),
+    ),
     focusedBorder: border.copyWith(
       borderSide: const BorderSide(color: _green, width: 2),
     ),

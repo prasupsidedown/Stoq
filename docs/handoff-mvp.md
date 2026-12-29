@@ -4,6 +4,13 @@
 
 Handoff ini menetapkan tampilan dan perilaku frontend. Nama route, nama status internal, dan aturan pertukaran data di bawah ini adalah acuan implementasi, bukan kontrak API yang sudah tersedia.
 
+## Cara mencoba di Flutter
+
+- Jalankan `flutter run` dan pilih akun demo. Dari layar login, **Skenario handoff** membuka simulasi kosong, gagal muat, gagal simpan, respons simpan tertunda, serta login gagal. Memilih skenario baru mengulang data demo. Berganti akun tanpa mengganti skenario mempertahankan transaksi dalam sesi yang sama.
+- **Gagal muat daftar:** buka Stok (Toko) atau Penugasan (Sales), muat ulang, lalu segarkan lagi untuk melihat data lama dipertahankan dengan aksi terkait diblokir. **Respons simpan tertunda:** simpan laporan Sales dan gunakan **Cek hasil simpan** untuk membuka bukti tanpa mengirim ulang.
+- **Demo normal:** buat permintaan Kopi Sachet 20 g dari Toko. Masuk sebagai Supervisor → **AI Agent → Susun rencana permintaan** → tinjau dan setujui. Masuk sebagai Sales, buka tugas berdasarkan ID permintaan dan catat penyerahan. Kembali sebagai Toko, buka kiriman baru dan catat penerimaan. Untuk retur, ajukan dari Toko lalu gunakan **Susun rencana retur** di Supervisor sebelum Sales mencatat pengambilan.
+- Jalankan `flutter test test/handoff_flow_test.dart`. Login, kalkulasi, data, dan gangguan jaringan di atas adalah simulasi dalam memori. Belum ada autentikasi, penyimpanan permanen, server, atau layanan AI produksi.
+
 ## Route dan navigasi
 
 | Peran | Tab | Layar turunan |

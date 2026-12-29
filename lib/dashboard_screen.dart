@@ -12,6 +12,7 @@ part 'sales_flow.dart';
 part 'sales_report.dart';
 part 'supervisor_data.dart';
 part 'supervisor_flow.dart';
+part 'handoff_demo.dart';
 
 const _navInk = Color(0xFFE0EDE7);
 const _date = 'Selasa, 22 Desember 2026';
@@ -92,13 +93,18 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   _Tab _tab = _Tab.home;
-  final _tokoData = _TokoData();
   late final _workspace = widget.workspace ?? DemoWorkspace();
+  _TokoData get _tokoData => _workspace._toko;
+  final _demoRead = _DemoListRead();
   _SalesData get _salesData => _workspace._sales;
   _SupervisorData get _spv => _workspace._supervisor;
   _TokoKind? _historyFilter;
 
-  void _select(_Tab tab) => setState(() => _tab = tab);
+  void _select(_Tab tab) {
+    setState(() => _tab = tab);
+    final read = _readFor(tab);
+    if (read != null && read.attempts == 0) _refreshDemoList(read);
+  }
 
   void _filterHistory(_TokoKind? kind) => setState(() => _historyFilter = kind);
 
@@ -124,7 +130,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final home = _tab == _Tab.home;
     final toko = widget.role == DemoRole.toko;
     final sales = widget.role == DemoRole.sales;
-    final footer = home
+    final read = _readFor(_tab);
+    final footer = read != null
+        ? _readAction(_tab)
+        : home
         ? _footer()
         : toko
         ? _tokoTabAction()
@@ -201,6 +210,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   DemoRole.sales => _sales(),
                                   DemoRole.supervisor => _supervisor(),
                                 }
+                              else if (read != null)
+                                ..._handoffList(
+                                  toko: toko,
+                                  read: read,
+                                  content: toko
+                                      ? (disabled) =>
+                                            _tokoStock(disabled: disabled)
+                                      : (disabled) =>
+                                            _salesTasks(disabled: disabled),
+                                )
                               else
                                 ..._tabContent(),
                               _smallSpace,
@@ -317,6 +336,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   ];
 
   List<Widget> _shipmentRows() => [
+    for (final order in _tokoData.orders.reversed.where(
+      (order) => order.shipmentId != null,
+    )) ...[
+      _InfoRow(
+        'Pengiriman ${order.shipmentId}',
+        'stoq-boxes',
+        detail: _linkedShipmentDetail(order),
+        onTap: () => _openLinkedShipment(context, order),
+      ),
+      _smallSpace,
+    ],
     for (final (index, (name, detail, status, icon, colors))
         in _deliveries.indexed)
       Padding(

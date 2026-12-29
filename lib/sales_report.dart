@@ -56,6 +56,9 @@ class _SalesStockReport extends StatefulWidget {
     required this.stock,
     required this.onTab,
     required this.onSave,
+    required this.onSaved,
+    required this.takeFault,
+    required this.simulateSave,
     required this.revisions,
     required this.onRevise,
     this.revision,
@@ -66,7 +69,10 @@ class _SalesStockReport extends StatefulWidget {
   final _SupervisorReport? revision;
   final List<_SupervisorReport> revisions;
   final ValueChanged<_SupervisorReport> onRevise;
-  final void Function(
+  final ValueChanged<_SalesActivity> onSaved;
+  final DemoScenario Function() takeFault;
+  final bool simulateSave;
+  final _SalesActivity? Function(
     String location,
     String product,
     int units,
@@ -88,6 +94,8 @@ class _SalesStockReportState extends State<_SalesStockReport> {
   String _product = _salesProducts.first;
   String? _photoFeedback;
   bool _picking = false, _saving = false;
+  String? _saveError;
+  _SalesActivity? _committed;
 
   @override
   void initState() {
@@ -109,6 +117,10 @@ class _SalesStockReportState extends State<_SalesStockReport> {
   }
 
   Future<void> _submit() async {
+    if (!_saving && _committed != null) {
+      widget.onSaved(_committed!);
+      return;
+    }
     if (_picking ||
         _saving ||
         !await _validateSalesForm(_form) ||
@@ -116,15 +128,42 @@ class _SalesStockReportState extends State<_SalesStockReport> {
         _saving) {
       return;
     }
-    setState(() => _saving = true);
+    final location = _location,
+        product = _product,
+        units = _salesInteger(_amount.text)!;
+    final note = _note.text.trim();
+    final photos = List<_SalesPhoto>.unmodifiable(_photos);
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
     FocusScope.of(context).unfocus();
-    widget.onSave(
-      _location,
-      _product,
-      _salesInteger(_amount.text)!,
-      _note.text.trim(),
-      List.unmodifiable(_photos),
-    );
+    final fault = widget.takeFault();
+    if (widget.simulateSave) await Future<void>.delayed(_handoffDelay);
+    if (!mounted) return;
+    if (ModalRoute.of(context)?.isCurrent == false) {
+      setState(() => _saving = false);
+      return;
+    }
+    if (fault == DemoScenario.saveFailure) {
+      setState(() {
+        _saving = false;
+        _saveError = 'Koneksi terputus. Isi laporan masih ada.';
+      });
+      return;
+    }
+    final entry = widget.onSave(location, product, units, note, photos);
+    if (entry != null && fault != DemoScenario.saveUncertain) {
+      widget.onSaved(entry);
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _committed = entry;
+      _saveError = entry == null
+          ? 'Laporan sudah berubah. Buka ulang laporan dari daftar.'
+          : 'Konfirmasi belum diterima. Cek hasil sebelum mengirim ulang.';
+    });
   }
 
   void _step(int step) {
@@ -188,6 +227,7 @@ class _SalesStockReportState extends State<_SalesStockReport> {
   Widget build(BuildContext context) {
     final last = widget.stock[(_location, _product)];
     final revision = widget.revision;
+    final locked = _saving || _committed != null;
     return _salesPage(
       title: revision == null ? 'Laporan Stok' : 'Perbaiki Laporan Stok',
       subtitle: revision?.reference ?? 'Perbarui jumlah stok yang kamu bawa.',
@@ -198,15 +238,28 @@ class _SalesStockReportState extends State<_SalesStockReport> {
       action: _action(
         _saving
             ? 'Sedang menyimpan…'
+            : _committed != null
+            ? 'Cek hasil simpan'
+            : _saveError != null
+            ? 'Kirim ulang laporan'
             : revision == null
             ? 'Simpan laporan'
             : 'Kirim ulang laporan',
         _picking || _saving ? null : _submit,
       ),
       children: [
+        if (_saveError case final message?) ...[
+          _HandoffStateCard(
+            'Penyimpanan laporan',
+            message,
+            'stoq-report',
+            failed: true,
+          ),
+          _space,
+        ],
         if (revision == null)
           for (final report in widget.revisions.where(
-            (r) => r.status == _ReportStatus.returned,
+            (r) => !locked && r.status == _ReportStatus.returned,
           )) ...[
             _InfoRow(
               'Perbaiki laporan ${report.id}',
@@ -218,126 +271,139 @@ class _SalesStockReportState extends State<_SalesStockReport> {
           ]
         else
           _TokoCard('Alasan perbaikan', revision.reason),
-        Form(
-          key: _form,
-          child: _SalesPanel(
-            children: [
-              if (revision == null)
-                _salesDropdown(
-                  'Lokasi stok',
-                  _salesLocations,
-                  _location,
-                  (value) => setState(() => _location = value),
-                )
-              else
-                _SalesField('Lokasi stok', child: _salesReadOnly(_location)),
-              const SizedBox(height: 12),
-              if (revision == null)
-                _salesDropdown(
-                  'Produk',
-                  _salesProducts,
-                  _product,
-                  (value) => setState(() => _product = value),
-                )
-              else
-                _SalesField('Produk', child: _salesReadOnly(_product)),
-              const SizedBox(height: 12),
-              _SalesField(
-                'Stok aktual (unit)',
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _stepButton('Kurangi satu unit', 'stoq-sales-minus', -1),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _salesQuantity(
-                        'Stok aktual (unit)',
-                        _amount,
-                        stepper: true,
+        ExcludeFocus(
+          excluding: locked,
+          child: IgnorePointer(
+            ignoring: locked,
+            child: Form(
+              key: _form,
+              child: _SalesPanel(
+                children: [
+                  if (revision == null)
+                    _salesDropdown(
+                      'Lokasi stok',
+                      _salesLocations,
+                      _location,
+                      (value) => setState(() => _location = value),
+                    )
+                  else
+                    _SalesField(
+                      'Lokasi stok',
+                      child: _salesReadOnly(_location),
+                    ),
+                  const SizedBox(height: 12),
+                  if (revision == null)
+                    _salesDropdown(
+                      'Produk',
+                      _salesProducts,
+                      _product,
+                      (value) => setState(() => _product = value),
+                    )
+                  else
+                    _SalesField('Produk', child: _salesReadOnly(_product)),
+                  const SizedBox(height: 12),
+                  _SalesField(
+                    'Stok aktual (unit)',
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _stepButton(
+                          'Kurangi satu unit',
+                          'stoq-sales-minus',
+                          -1,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _salesQuantity(
+                            'Stok aktual (unit)',
+                            _amount,
+                            stepper: true,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _stepButton('Tambah satu unit', 'stoq-sales-plus', 1),
+                      ],
+                    ),
+                  ),
+                  if (last != null) ...[
+                    const SizedBox(height: 4),
+                    Text('Laporan terakhir: $last unit', style: _body(12)),
+                  ],
+                  const SizedBox(height: 12),
+                  _salesNotes(
+                    'Catatan selisih (opsional)',
+                    'Contoh: 2 unit rusak kemasan, 1 unit hilang',
+                    _note,
+                  ),
+                  const SizedBox(height: 12),
+                  _salesPair(
+                    'Lampiran foto (opsional)',
+                    Text(
+                      'Maks. $_photoLimit foto',
+                      textAlign: TextAlign.end,
+                      style: _body(13),
+                    ),
+                    strong: true,
+                  ),
+                  _smallSpace,
+                  if (_photos.length < _photoLimit)
+                    OutlinedButton.icon(
+                      onPressed: _picking ? null : _pickPhotos,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: stoqInk,
+                        backgroundColor: const Color(0xFFE4F1ED),
+                        side: const BorderSide(color: Color(0xFF68847A)),
+                        minimumSize: const Size(0, 64),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 12,
+                        ),
+                      ),
+                      icon: const StoqIcon('stoq-sales-camera', size: 24),
+                      label: Text(
+                        _picking ? 'Membaca foto…' : 'Pilih foto',
+                        textAlign: TextAlign.center,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    _stepButton('Tambah satu unit', 'stoq-sales-plus', 1),
+                  if (_picking) ...[
+                    _smallSpace,
+                    const LinearProgressIndicator(
+                      semanticsLabel: 'Membaca lampiran',
+                    ),
                   ],
-                ),
-              ),
-              if (last != null) ...[
-                const SizedBox(height: 4),
-                Text('Laporan terakhir: $last unit', style: _body(12)),
-              ],
-              const SizedBox(height: 12),
-              _salesNotes(
-                'Catatan selisih (opsional)',
-                'Contoh: 2 unit rusak kemasan, 1 unit hilang',
-                _note,
-              ),
-              const SizedBox(height: 12),
-              _salesPair(
-                'Lampiran foto (opsional)',
-                Text(
-                  'Maks. $_photoLimit foto',
-                  textAlign: TextAlign.end,
-                  style: _body(13),
-                ),
-                strong: true,
-              ),
-              _smallSpace,
-              if (_photos.length < _photoLimit)
-                OutlinedButton.icon(
-                  onPressed: _picking ? null : _pickPhotos,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: stoqInk,
-                    backgroundColor: const Color(0xFFE4F1ED),
-                    side: const BorderSide(color: Color(0xFF68847A)),
-                    minimumSize: const Size(0, 64),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                  if (_photoFeedback case final feedback?) ...[
+                    _smallSpace,
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        feedback,
+                        style: _body(13, color: const Color(0xFF852421)),
+                      ),
                     ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
+                  ],
+                  if (_photos.isNotEmpty) ...[
+                    _smallSpace,
+                    _SalesAttachments(
+                      _photos,
+                      onRemove: _picking
+                          ? null
+                          : (i) => setState(() {
+                              _photos.removeAt(i);
+                              _photoFeedback = null;
+                            }),
                     ),
+                  ],
+                  const SizedBox(height: 6),
+                  Text(
+                    'JPG/PNG, maks. 5 MB per foto. Foto tidak diunggah di mode demo.',
+                    style: _body(12),
                   ),
-                  icon: const StoqIcon('stoq-sales-camera', size: 24),
-                  label: Text(
-                    _picking ? 'Membaca foto…' : 'Pilih foto',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              if (_picking) ...[
-                _smallSpace,
-                const LinearProgressIndicator(
-                  semanticsLabel: 'Membaca lampiran',
-                ),
-              ],
-              if (_photoFeedback case final feedback?) ...[
-                _smallSpace,
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    feedback,
-                    style: _body(13, color: const Color(0xFF852421)),
-                  ),
-                ),
-              ],
-              if (_photos.isNotEmpty) ...[
-                _smallSpace,
-                _SalesAttachments(
-                  _photos,
-                  onRemove: _picking
-                      ? null
-                      : (i) => setState(() {
-                          _photos.removeAt(i);
-                          _photoFeedback = null;
-                        }),
-                ),
-              ],
-              const SizedBox(height: 6),
-              Text(
-                'JPG/PNG, maks. 5 MB per foto. Foto tidak diunggah di mode demo.',
-                style: _body(12),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ],
