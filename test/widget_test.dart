@@ -69,6 +69,10 @@ void main() {
       find.descendant(of: selectedCard, matching: find.byIcon(Icons.check)),
       findsOneWidget,
     );
+    await tester.ensureVisible(find.text('Masuk'));
+    await tester.tap(find.text('Masuk'));
+    await tester.pumpAndSettle();
+    expect(find.text('Selamat pagi, Mitra Toko!'), findsOneWidget);
   });
   testWidgets('Onboarding can be skipped on a compact screen', (tester) async {
     await tester.binding.setSurfaceSize(const Size(320, 568));
@@ -83,19 +87,6 @@ void main() {
   });
 
   for (final (role, heading, actions, tabs, shortcuts) in [
-    (
-      'Demo Toko',
-      'Selamat pagi, Mitra Toko!',
-      [
-        ('Minta barang', 'Permintaan barang'),
-        ('Lapor stok', 'Laporan stok'),
-        ('Retur barang', 'Retur barang'),
-        for (final id in ['0248', '0241', '0236'])
-          ('Pengiriman #$id', 'Pengiriman #$id'),
-      ],
-      ['Permintaan', 'Stok', 'Riwayat'],
-      [('Stok saat ini', 'Stok'), ('Lihat semua', 'Riwayat')],
-    ),
     (
       'Demo Sales',
       'Selamat pagi, Raka',

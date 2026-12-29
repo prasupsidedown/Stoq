@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'demo_role.dart';
 import 'stoq_surface.dart';
 
+part 'toko_flow.dart';
+
 const _navInk = Color(0xFFE0EDE7);
 const _date = 'Selasa, 22 Desember 2026';
 const _task = '16 unit · 2 produk · Jl. Raya Waru No. 24';
@@ -83,8 +85,14 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   _Tab _tab = _Tab.home;
+  final _tokoData = _TokoData();
+  _TokoKind? _historyFilter;
 
   void _select(_Tab tab) => setState(() => _tab = tab);
+
+  void _filterHistory(_TokoKind? kind) => setState(() => _historyFilter = kind);
+
+  void _recordToko(VoidCallback update) => setState(update);
 
   void _showDetail(String title, String description) {
     showModalBottomSheet<void>(
@@ -128,7 +136,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         'Mitra Toko',
         'Selamat pagi, Mitra Toko!',
         'Pantau stok, permintaan, dan pengiriman.',
-        const [_Tab.home, _Tab.request, _Tab.boxes, _Tab.history],
+        _tokoTabs,
       ),
       DemoRole.sales => (
         'Sales · Rute Waru',
@@ -144,7 +152,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     };
     final home = _tab == _Tab.home;
-    final footer = home ? _footer() : null;
+    final toko = widget.role == DemoRole.toko;
+    final footer = home
+        ? _footer()
+        : toko
+        ? _tokoTabAction()
+        : null;
     final inlineActions =
         MediaQuery.textScalerOf(context).scale(13) > 18 ||
         MediaQuery.sizeOf(context).height < 500;
@@ -163,7 +176,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     children: [
                       Expanded(
                         child: SingleChildScrollView(
-                          key: ValueKey(_tab),
+                          key: toko ? PageStorageKey(_tab) : ValueKey(_tab),
                           padding: EdgeInsets.only(top: top, bottom: 12),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -185,13 +198,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               Semantics(
                                 header: true,
                                 child: Text(
-                                  home ? title : _tab.label,
+                                  home
+                                      ? title
+                                      : toko
+                                      ? _tokoTabTitle
+                                      : _tab.label,
                                   style: _heading(24),
                                 ),
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                home ? subtitle : 'Pratinjau akun demo',
+                                home
+                                    ? subtitle
+                                    : toko
+                                    ? _tokoTabSubtitle
+                                    : 'Pratinjau akun demo',
                                 style: _body(14),
                               ),
                               _space,
@@ -213,8 +234,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ),
                         ),
                       ),
-                      if (!inlineActions && footer != null) ...[footer, _space],
-                      _nav(tabs),
+                      if (!inlineActions && footer != null) ...[
+                        SizedBox(width: double.infinity, child: footer),
+                        _space,
+                      ],
+                      _dashboardNav(tabs, _tab, _select),
                       const SizedBox(height: 16),
                     ],
                   ),
@@ -273,7 +297,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Text('Stok saat ini', style: _body(14, color: _navInk)),
                 const SizedBox(height: 4),
                 Text(
-                  '248 unit',
+                  '${_tokoData.totalStock} unit',
                   style: _heading(26, color: Colors.white, height: 1.23),
                 ),
               ],
@@ -284,9 +308,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     ),
     _space,
-    _metrics(const [
-      ('4', 'Hampir habis'),
-      ('8', 'Permintaan aktif'),
+    _metrics([
+      ('${_tokoData.lowStock}', 'Hampir habis'),
+      ('${_tokoData.activeRequests}', 'Permintaan aktif'),
     ], padding: 16),
     _space,
     Row(
@@ -296,7 +320,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: Align(
             alignment: Alignment.centerRight,
             child: TextButton(
-              onPressed: () => _select(_Tab.history),
+              onPressed: _openTracking,
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 6),
               ),
@@ -314,15 +338,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
   ];
 
   List<Widget> _shipmentRows() => [
-    for (final (name, detail, status, icon, colors) in _deliveries)
+    for (final (index, (name, detail, status, icon, colors))
+        in _deliveries.indexed)
       Padding(
         padding: EdgeInsets.only(bottom: name == _deliveries.last.$1 ? 0 : 8),
         child: _InfoRow(
           name,
           icon,
-          detail: detail,
-          trailing: _Tag(status, colors),
-          onTap: () => _showDetail(name, '$status · $detail'),
+          detail: index == 0 && _tokoData.receipt != null
+              ? _deliveryDescription(index)
+              : detail,
+          trailing: index == 0 && _tokoData.receipt != null
+              ? _Tag(_tokoData.receipt!.status, const (
+                  Color(0xFFC9F1DD),
+                  Color(0xFF13533B),
+                ))
+              : _Tag(status, colors),
+          onTap: () => _openDelivery(context, index),
         ),
       ),
   ];
@@ -523,21 +555,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   );
 
   List<Widget> _tabContent() => switch (_tab) {
-    _Tab.request => [
-      _metrics(const [('8', 'Permintaan aktif')]),
-      _space,
-      _action(
-        'Minta barang',
-        () => _showDetail(
-          'Permintaan barang',
-          'Gunakan menu ini untuk mengajukan tambahan stok. Pengiriman permintaan belum terhubung.',
-        ),
-      ),
-    ],
+    _Tab.request => _tokoRequests(),
+    _Tab.boxes when widget.role == DemoRole.toko => _tokoStock(),
     _Tab.boxes || _Tab.stock => [
-      if (widget.role == DemoRole.toko)
-        _metrics(const [('248 unit', 'Stok saat ini'), ('4', 'Hampir habis')])
-      else if (widget.role == DemoRole.supervisor)
+      if (widget.role == DemoRole.supervisor)
         _metrics(const [
           ('1.248', 'Unit tersedia'),
           ('4 unit', 'Retur dijadwalkan'),
@@ -556,7 +577,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _space,
       _action('Buka pengiriman', _showDelivery),
     ],
-    _Tab.history when widget.role == DemoRole.toko => _shipmentRows(),
+    _Tab.history when widget.role == DemoRole.toko => _tokoHistory(),
     _Tab.history => [
       StoqSurface(
         padding: const EdgeInsets.all(16),
@@ -589,27 +610,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final actions = [
           _action(
             'Minta barang',
-            () => _showDetail(
-              'Permintaan barang',
-              'Gunakan menu ini untuk mengajukan tambahan stok. Pengiriman permintaan belum terhubung.',
-            ),
+            () => _openTokoForm(_TokoKind.request),
             size: 13,
           ),
           _action(
             'Lapor stok',
-            () => _showDetail(
-              'Laporan stok',
-              'Gunakan menu ini untuk melaporkan stok tersisa di toko. Pengiriman laporan belum terhubung.',
-            ),
+            () => _openTokoForm(_TokoKind.stock),
             size: 13,
             primary: false,
           ),
           _action(
             'Retur barang',
-            () => _showDetail(
-              'Retur barang',
-              'Gunakan menu ini untuk mengajukan pengembalian barang. Pengiriman retur belum terhubung.',
-            ),
+            () => _openTokoForm(_TokoKind.retur),
             size: 13,
             primary: false,
           ),
@@ -643,73 +655,79 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ),
     DemoRole.supervisor => null,
   };
+}
 
-  Widget _nav(List<_Tab> tabs) => StoqSurface(
-    dark: true,
-    radius: 24,
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
-    child: Row(
-      children: [
-        for (final tab in tabs)
-          Expanded(
-            child: Semantics(
-              selected: tab == _tab,
-              button: true,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(13),
-                focusColor: const Color(0x6696EB14),
-                onTap: () => _select(tab),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 52),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: tab == _tab ? stoqLime : Colors.transparent,
-                          borderRadius: BorderRadius.circular(12),
+Widget _dashboardNav(List<_Tab> tabs, _Tab active, ValueChanged<_Tab> select) =>
+    StoqSurface(
+      dark: true,
+      radius: 24,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+      child: Row(
+        children: [
+          for (final tab in tabs)
+            Expanded(
+              child: Semantics(
+                selected: tab == active,
+                button: true,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(13),
+                  focusColor: const Color(0x6696EB14),
+                  onTap: () => select(tab),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 52),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: tab == active
+                                ? stoqLime
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          alignment: Alignment.center,
+                          child: StoqIcon(
+                            tab.icon,
+                            color: tab == active ? stoqInk : _navInk,
+                            size: 21,
+                          ),
                         ),
-                        alignment: Alignment.center,
-                        child: StoqIcon(
-                          tab.icon,
-                          color: tab == _tab ? stoqInk : _navInk,
-                          size: 21,
+                        const SizedBox(height: 2),
+                        Text(
+                          tab.label,
+                          textAlign: TextAlign.center,
+                          style: _body(
+                            12,
+                            color: tab == active ? Colors.white : _navInk,
+                            bold: tab == active,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        tab.label,
-                        textAlign: TextAlign.center,
-                        style: _body(
-                          12,
-                          color: tab == _tab ? Colors.white : _navInk,
-                          bold: tab == _tab,
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-      ],
-    ),
-  );
-}
+        ],
+      ),
+    );
 
 Widget _action(
   String label,
-  VoidCallback onPressed, {
+  VoidCallback? onPressed, {
   bool primary = true,
   double size = 15,
+  FocusNode? focusNode,
+  BorderSide? border,
 }) => FilledButton(
   onPressed: onPressed,
+  focusNode: focusNode,
   style: FilledButton.styleFrom(
     backgroundColor: primary ? stoqLime : const Color(0xCCFFFFFF),
     foregroundColor: stoqInk,
-    side: primary ? null : const BorderSide(color: Colors.white),
+    side: border ?? (primary ? null : const BorderSide(color: Colors.white)),
     minimumSize: const Size(0, 48),
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
