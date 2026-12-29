@@ -1,30 +1,127 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:stoq/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
+  testWidgets('Stoq starts at splash and walks through onboarding to login', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(402, 874));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MyApp());
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    expect(find.text('Stok terpantau, distribusi cerdas.'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1400));
+    await tester.pumpAndSettle();
+    expect(find.text('Request Produk\nTanpa Ribet'), findsOneWidget);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    await tester.tap(find.text('Lanjut'));
+    await tester.pumpAndSettle();
+    expect(find.text('Distribusi Terpantau\nReal-Time'), findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    await tester.drag(find.byType(PageView), const Offset(-300, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Approval AI Yang\nCerdas'), findsOneWidget);
+
+    await tester.tap(find.text('Mulai Sekarang'));
+    await tester.pumpAndSettle();
+    expect(find.text('Stoq'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNWidgets(2));
+
+    await tester.tap(find.byTooltip('Lihat password'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText).last).obscureText,
+      isFalse,
+    );
+
+    final supervisor = find.text('Demo Supervisor');
+    await tester.ensureVisible(supervisor);
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    final toko = find.text('Demo Toko');
+    await tester.ensureVisible(toko);
+    await tester.tap(toko);
+    await tester.pumpAndSettle();
+    expect(
+      find.ancestor(
+        of: find.byIcon(Icons.check),
+        matching: find.byType(InkWell),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<EditableText>(find.byType(EditableText).first)
+          .controller
+          .text,
+      'toko@stoq.example',
+    );
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText).last).obscureText,
+      isTrue,
+    );
+    final selectedCard = find.ancestor(
+      of: toko,
+      matching: find.byType(InkWell),
+    );
+    expect(
+      find.descendant(of: selectedCard, matching: find.byIcon(Icons.check)),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.text('Masuk'));
+    await tester.tap(find.text('Masuk'));
+    await tester.pumpAndSettle();
+    expect(find.text('Selamat pagi, Mitra Toko!'), findsOneWidget);
+  });
+  testWidgets('Onboarding can be skipped on a compact screen', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MyApp());
+    await tester.pump(const Duration(milliseconds: 1400));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Lewati'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNWidgets(2));
+  });
+
+  testWidgets('Akun Demo Sales membuka penugasan dari beranda', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MyApp());
+    await tester.pump(const Duration(milliseconds: 1400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lewati'));
+    await tester.pumpAndSettle();
+    for (final label in ['Demo Sales', 'Masuk', 'Lihat semua penugasan']) {
+      final button = find.text(label);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Penugasan AI Agent'), findsOneWidget);
+    expect(find.text('Buka pengambilan retur'), findsOneWidget);
+    await tester.tap(find.byTooltip('Ganti akun demo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Masuk'), findsOneWidget);
+  });
+
+  testWidgets('Akun Demo Supervisor membuka recap dari dashboard', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MyApp());
+    await tester.pump(const Duration(milliseconds: 1400));
+    await tester.pumpAndSettle();
+    for (final label in ['Lewati', 'Masuk', 'Tinjau rencana AI']) {
+      final target = find.text(label);
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('AI Agent Recap'), findsOneWidget);
   });
 }
