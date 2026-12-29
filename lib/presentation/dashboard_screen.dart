@@ -1,68 +1,27 @@
-import 'dart:ui' as ui;
-
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'demo_role.dart';
-import 'stoq_surface.dart';
+import '../demo_role.dart';
+import '../operations/application/stock_operations.dart';
+import '../operations/data/demo_workspace.dart';
+import '../operations/data/sales_photo_reader.dart';
+import '../operations/domain/products.dart';
+import '../operations/domain/sales_activity.dart';
+import '../operations/domain/supervisor_decision.dart';
+import '../operations/domain/toko_transaction.dart';
+import '../stoq_surface.dart';
 
-part 'toko_flow.dart';
-part 'sales_flow.dart';
-part 'sales_report.dart';
-part 'supervisor_data.dart';
-part 'supervisor_flow.dart';
-part 'handoff_demo.dart';
+part 'sales/sales_flow.dart';
+part 'sales/sales_report.dart';
+part 'shared/field_page.dart';
+part 'shared/handoff_states.dart';
+part 'supervisor/supervisor_flow.dart';
+part 'toko/toko_flow.dart';
 
 const _navInk = Color(0xFFE0EDE7);
 const _date = 'Selasa, 22 Desember 2026';
 const _amber = (Color(0xFFFFEFCB), Color(0xFF714306));
-const _deliveries = [
-  (
-    'Pengiriman #0248',
-    '16 unit tiba di toko',
-    'Konfirmasi',
-    'stoq-delivery',
-    (Color(0xFFD9EBFF), Color(0xFF19487A)),
-  ),
-  (
-    'Pengiriman #0241',
-    '8 unit diterima',
-    'Diterima',
-    'stoq-archive',
-    (Color(0xFFC9F1DD), Color(0xFF13533B)),
-  ),
-  (
-    'Pengiriman #0236',
-    '12 unit dalam perjalanan',
-    'Dikirim',
-    'stoq-archive',
-    _amber,
-  ),
-];
-
-TextStyle _heading(
-  double size, {
-  Color color = stoqInk,
-  double height = 1.28,
-}) => TextStyle(
-  fontFamily: 'Montserrat',
-  fontWeight: FontWeight.w700,
-  fontSize: size,
-  height: height,
-  letterSpacing: 0,
-  color: color,
-);
-
-TextStyle _body(double size, {Color color = stoqMuted, bool bold = false}) =>
-    TextStyle(
-      fontSize: size,
-      height: 1.4,
-      letterSpacing: 0,
-      color: color,
-      fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-    );
-
 const _space = SizedBox(height: 16);
 const _smallSpace = SizedBox(height: 8);
 
@@ -94,11 +53,12 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   _Tab _tab = _Tab.home;
   late final _workspace = widget.workspace ?? DemoWorkspace();
-  _TokoData get _tokoData => _workspace._toko;
-  final _demoRead = _DemoListRead();
-  _SalesData get _salesData => _workspace._sales;
-  _SupervisorData get _spv => _workspace._supervisor;
-  _TokoKind? _historyFilter;
+  StockOperations get _operations => _workspace.operations;
+  TokoState get _tokoData => _operations.toko;
+  final _demoRead = DemoListRead();
+  SalesState get _salesData => _operations.sales;
+  SupervisorState get _spv => _operations.supervisor;
+  TokoKind? _historyFilter;
 
   void _select(_Tab tab) {
     setState(() => _tab = tab);
@@ -106,7 +66,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (read != null && read.attempts == 0) _refreshDemoList(read);
   }
 
-  void _filterHistory(_TokoKind? kind) => setState(() => _historyFilter = kind);
+  void _filterHistory(TokoKind? kind) => setState(() => _historyFilter = kind);
 
   void _updateDashboard(VoidCallback update) => setState(update);
 
@@ -274,265 +234,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ),
   );
 
-  List<Widget> _toko() => [
-    StoqSurface(
-      dark: true,
-      radius: 22,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
-      onTap: () => _select(_Tab.boxes),
-      child: Row(
-        children: [
-          const CircleAvatar(
-            radius: 24,
-            backgroundColor: Color(0x22FFFFFF),
-            child: StoqIcon('stoq-archive', color: Color(0xFFC5F65B), size: 20),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Stok saat ini', style: _body(14, color: _navInk)),
-                const SizedBox(height: 4),
-                Text(
-                  '${_tokoData.totalStock} unit',
-                  style: _heading(26, color: Colors.white, height: 1.23),
-                ),
-              ],
-            ),
-          ),
-          const StoqIcon('stoq-chevron', color: _navInk, size: 12),
-        ],
-      ),
-    ),
-    _space,
-    _metrics([
-      ('${_tokoData.lowStock}', 'Hampir habis'),
-      ('${_tokoData.activeRequests}', 'Permintaan aktif'),
-    ], padding: 16),
-    _space,
-    Row(
-      children: [
-        const Expanded(child: _SectionTitle('Pengiriman')),
-        Flexible(
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: _openTracking,
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-              ),
-              child: Text(
-                'Lihat semua',
-                textAlign: TextAlign.end,
-                style: _body(14, color: stoqInk, bold: true),
-              ),
-            ),
-          ),
-        ),
-      ],
-    ),
-    ..._shipmentRows(),
-  ];
-
-  List<Widget> _shipmentRows() => [
-    for (final order in _tokoData.orders.reversed.where(
-      (order) => order.shipmentId != null,
-    )) ...[
-      _InfoRow(
-        'Pengiriman ${order.shipmentId}',
-        'stoq-boxes',
-        detail: _linkedShipmentDetail(order),
-        onTap: () => _openLinkedShipment(context, order),
-      ),
-      _smallSpace,
-    ],
-    for (final (index, (name, detail, status, icon, colors))
-        in _deliveries.indexed)
-      Padding(
-        padding: EdgeInsets.only(bottom: name == _deliveries.last.$1 ? 0 : 8),
-        child: _InfoRow(
-          name,
-          icon,
-          detail: index == 0 && _tokoData.receipt != null
-              ? _deliveryDescription(index)
-              : detail,
-          trailing: index == 0 && _tokoData.receipt != null
-              ? _Tag(_tokoData.receipt!.status, const (
-                  Color(0xFFC9F1DD),
-                  Color(0xFF13533B),
-                ))
-              : _Tag(status, colors),
-          onTap: () => _openDelivery(context, index),
-        ),
-      ),
-  ];
-
-  List<Widget> _sales() => [
-    StoqSurface(
-      dark: true,
-      radius: 22,
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Tugas selesai hari ini',
-            style: _body(14, color: Colors.white, bold: true),
-          ),
-          _smallSpace,
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${_salesData.completedCount} / ${_salesData.taskCount}',
-                  style: _heading(32, color: Colors.white, height: 1.2),
-                ),
-              ),
-              Flexible(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    '${_salesData.taskCount - _salesData.completedCount} tugas tersisa',
-                    textAlign: TextAlign.end,
-                    style: _body(14, color: stoqLime, bold: true),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          _smallSpace,
-          LinearProgressIndicator(
-            value: _salesData.completedCount / _salesData.taskCount,
-            minHeight: 8,
-            color: stoqLime,
-            backgroundColor: const Color(0xFF43594F),
-            trackGap: 0,
-            stopIndicatorRadius: 0,
-            borderRadius: const BorderRadius.all(Radius.circular(4)),
-            semanticsLabel:
-                'Tugas selesai, ${_salesData.completedCount} dari ${_salesData.taskCount}',
-          ),
-        ],
-      ),
-    ),
-    _space,
-    const _SectionTitle('Tugas berikutnya'),
-    _smallSpace,
-    if (_salesData.next case final job?)
-      _salesTaskCard(job, compact: true)
-    else
-      const _TokoCard(
-        'Tugas rute ini selesai',
-        'Buka riwayat untuk melihat penyerahan dan pengambilan yang telah dicatat.',
-      ),
-    _space,
-    const _SectionTitle('Akses cepat'),
-    _smallSpace,
-    _InfoRow(
-      'Catat kunjungan toko',
-      'stoq-pin',
-      compact: true,
-      arrow: 'stoq-next',
-      onTap: _openSalesVisit,
-    ),
-    _smallSpace,
-    _InfoRow(
-      'Lihat semua penugasan',
-      'stoq-clipboard',
-      compact: true,
-      arrow: 'stoq-next',
-      onTap: () => _select(_Tab.tasks),
-    ),
-  ];
-
-  List<Widget> _supervisor() => [
-    StoqSurface(
-      dark: true,
-      radius: 22,
-      padding: const EdgeInsets.all(16),
-      onTap: () => _select(_Tab.ai),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Keputusan hari ini',
-                  style: _body(14, color: Colors.white, bold: true),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: _spv.pending != null || _spv.pendingReports > 0
-                      ? const _Tag('Perlu ditinjau', _amber)
-                      : const _Tag('Tidak ada antrean', _mint),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              for (final (label, count) in [
-                ('Rencana AI', _spv.pending == null ? 0 : 1),
-                ('Laporan masuk', _spv.pendingReports),
-              ])
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(label, style: _body(12, color: _navInk)),
-                      const SizedBox(height: 2),
-                      Text('$count', style: _heading(24, color: Colors.white)),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-          _smallSpace,
-          Text(
-            'Tinjau rencana AI',
-            style: _body(14, color: stoqLime, bold: true),
-          ),
-        ],
-      ),
-    ),
-    _space,
-    const _SectionTitle('Ringkasan distribusi'),
-    _smallSpace,
-    _metrics([(_spvTotal, 'Unit tersedia'), ('6', 'Permintaan toko')]),
-    _smallSpace,
-    _metrics([
-      (
-        '${_salesData.completedCount} / ${_salesData.taskCount}',
-        'Tugas selesai',
-      ),
-      ('4 unit', 'Retur dijadwalkan'),
-    ]),
-    _space,
-    const _SectionTitle('Tindak lanjut'),
-    _smallSpace,
-    _InfoRow(
-      'Validasi Laporan',
-      'stoq-report',
-      detail: _spv.pendingReports == 0
-          ? 'Tidak ada laporan yang menunggu'
-          : '${_spv.pendingReports} laporan stok menunggu tinjauan',
-      onTap: _openLatestReport,
-    ),
-    _smallSpace,
-    _InfoRow(
-      'Riwayat & Audit Log',
-      'stoq-history',
-      detail: 'Keputusan dan hasil eksekusi',
-      onTap: _openAuditLog,
-    ),
-  ];
-
   List<Widget> _tabContent() => switch (_tab) {
     _Tab.request => _tokoRequests(),
     _Tab.boxes => _tokoStock(),
@@ -552,18 +253,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final actions = [
           _action(
             'Minta barang',
-            () => _openTokoForm(_TokoKind.request),
+            () => _openTokoForm(TokoKind.request),
             size: 13,
           ),
           _action(
             'Lapor stok',
-            () => _openTokoForm(_TokoKind.stock),
+            () => _openTokoForm(TokoKind.stock),
             size: 13,
             primary: false,
           ),
           _action(
             'Retur barang',
-            () => _openTokoForm(_TokoKind.retur),
+            () => _openTokoForm(TokoKind.retur),
             size: 13,
             primary: false,
           ),

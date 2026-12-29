@@ -5,7 +5,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'dashboard_screen.dart';
+import 'operations/data/demo_workspace.dart';
+import 'presentation/dashboard_screen.dart';
 import 'demo_role.dart';
 import 'stoq_surface.dart';
 

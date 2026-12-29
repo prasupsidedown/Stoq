@@ -1,55 +1,9 @@
-part of 'dashboard_screen.dart';
+part of '../dashboard_screen.dart';
 
 const _carriedStock = 'Stok bawaan · Rute Waru';
 const _salesLocations = [_carriedStock, 'Gudang distributor'];
-const _salesProducts = [_tea, _coffee];
+const _salesProducts = [tea, coffee];
 const _photoLimit = 3;
-const _photoSize = 5 * 1024 * 1024;
-
-class _SalesPhoto {
-  const _SalesPhoto(this.name, this.bytes);
-  final String name;
-  final Uint8List bytes;
-
-  static Future<_SalesPhoto> load(XFile file) async {
-    if (await file.length() > _photoSize) {
-      throw const FormatException('Foto melebihi 5 MB.');
-    }
-    final bytes = await file.readAsBytes();
-    if (bytes.length > _photoSize) {
-      throw const FormatException('Foto melebihi 5 MB.');
-    }
-    final png =
-        bytes.length >= 8 &&
-        const [
-          137,
-          80,
-          78,
-          71,
-          13,
-          10,
-          26,
-          10,
-        ].indexed.every((b) => bytes[b.$1] == b.$2);
-    final jpeg =
-        bytes.length >= 3 &&
-        bytes[0] == 255 &&
-        bytes[1] == 216 &&
-        bytes[2] == 255;
-    if (!png && !jpeg) throw const FormatException('Pilih foto JPG atau PNG.');
-    final preview = await ui.instantiateImageCodec(
-      bytes,
-      targetWidth: 132,
-      allowUpscaling: false,
-    );
-    try {
-      (await preview.getNextFrame()).image.dispose();
-    } finally {
-      preview.dispose();
-    }
-    return _SalesPhoto(file.name, bytes);
-  }
-}
 
 class _SalesStockReport extends StatefulWidget {
   const _SalesStockReport({
@@ -66,18 +20,18 @@ class _SalesStockReport extends StatefulWidget {
 
   final Map<(String, String), int> stock;
   final ValueChanged<_Tab> onTab;
-  final _SupervisorReport? revision;
-  final List<_SupervisorReport> revisions;
-  final ValueChanged<_SupervisorReport> onRevise;
-  final ValueChanged<_SalesActivity> onSaved;
+  final SupervisorReport? revision;
+  final List<SupervisorReport> revisions;
+  final ValueChanged<SupervisorReport> onRevise;
+  final ValueChanged<SalesActivity> onSaved;
   final DemoScenario Function() takeFault;
   final bool simulateSave;
-  final _SalesActivity? Function(
+  final SalesActivity? Function(
     String location,
     String product,
     int units,
     String note,
-    List<_SalesPhoto> photos,
+    List<SalesPhoto> photos,
   )
   onSave;
 
@@ -89,13 +43,13 @@ class _SalesStockReportState extends State<_SalesStockReport> {
   final _form = GlobalKey<FormState>();
   final _amount = TextEditingController();
   final _note = TextEditingController();
-  final _photos = <_SalesPhoto>[];
+  final _photos = <SalesPhoto>[];
   String _location = _salesLocations.first;
   String _product = _salesProducts.first;
   String? _photoFeedback;
   bool _picking = false, _saving = false;
   String? _saveError;
-  _SalesActivity? _committed;
+  SalesActivity? _committed;
 
   @override
   void initState() {
@@ -132,14 +86,14 @@ class _SalesStockReportState extends State<_SalesStockReport> {
         product = _product,
         units = _salesInteger(_amount.text)!;
     final note = _note.text.trim();
-    final photos = List<_SalesPhoto>.unmodifiable(_photos);
+    final photos = List<SalesPhoto>.unmodifiable(_photos);
     setState(() {
       _saving = true;
       _saveError = null;
     });
     FocusScope.of(context).unfocus();
     final fault = widget.takeFault();
-    if (widget.simulateSave) await Future<void>.delayed(_handoffDelay);
+    if (widget.simulateSave) await Future<void>.delayed(demoDelay);
     if (!mounted) return;
     if (ModalRoute.of(context)?.isCurrent == false) {
       setState(() => _saving = false);
@@ -182,7 +136,7 @@ class _SalesStockReportState extends State<_SalesStockReport> {
       _picking = true;
       _photoFeedback = null;
     });
-    final added = <_SalesPhoto>[];
+    final added = <SalesPhoto>[];
     String? feedback;
     try {
       final selected = await openFiles(
@@ -199,7 +153,7 @@ class _SalesStockReportState extends State<_SalesStockReport> {
       for (final file in selected.take(capacity)) {
         if (!mounted) return;
         try {
-          added.add(await _SalesPhoto.load(file));
+          added.add(await readSalesPhoto(file));
         } on FormatException catch (error) {
           feedback = error.message;
         } catch (_) {
@@ -235,31 +189,33 @@ class _SalesStockReportState extends State<_SalesStockReport> {
       onTab: (tab) {
         if (tab != _Tab.boxes) widget.onTab(tab);
       },
-      action: _action(
-        _saving
-            ? 'Sedang menyimpan…'
-            : _committed != null
-            ? 'Cek hasil simpan'
-            : _saveError != null
-            ? 'Kirim ulang laporan'
-            : revision == null
-            ? 'Simpan laporan'
-            : 'Kirim ulang laporan',
-        _picking || _saving ? null : _submit,
-      ),
-      children: [
+      action: _stackActions([
         if (_saveError case final message?) ...[
-          _HandoffStateCard(
-            'Penyimpanan laporan',
-            message,
-            'stoq-report',
-            failed: true,
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              message,
+              style: _body(14, color: _redStatus.$2, bold: true),
+            ),
           ),
-          _space,
         ],
+        _action(
+          _saving
+              ? 'Sedang menyimpan…'
+              : _committed != null
+              ? 'Cek hasil simpan'
+              : _saveError != null
+              ? 'Kirim ulang laporan'
+              : revision == null
+              ? 'Simpan laporan'
+              : 'Kirim ulang laporan',
+          _picking || _saving ? null : _submit,
+        ),
+      ]),
+      children: [
         if (revision == null)
           for (final report in widget.revisions.where(
-            (r) => !locked && r.status == _ReportStatus.returned,
+            (r) => !locked && r.status == ReportStatus.returned,
           )) ...[
             _InfoRow(
               'Perbaiki laporan ${report.id}',
@@ -571,7 +527,7 @@ class _SalesVisitState extends State<_SalesVisit> {
 
 class _SalesAttachments extends StatelessWidget {
   const _SalesAttachments(this.photos, {this.onRemove});
-  final List<_SalesPhoto> photos;
+  final List<SalesPhoto> photos;
   final ValueChanged<int>? onRemove;
 
   @override

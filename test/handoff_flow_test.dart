@@ -178,10 +178,8 @@ void main() {
     'Filter kosong reset ke semua transaksi tanpa membuat pengajuan',
     (tester) async {
       await launch(tester);
-      await scenario(tester, 'Data kosong');
+      await scenario(tester, 'Filter retur kosong');
       await login(tester, 'Demo Toko');
-      await tap(tester, 'Stok');
-      expect(find.text('Belum ada stok tercatat'), findsOneWidget);
       await tap(tester, 'Riwayat');
       await tap(tester, 'Retur');
       expect(find.text('Belum ada retur'), findsOneWidget);
@@ -190,6 +188,29 @@ void main() {
       expect(find.text('Retur #RET-003'), findsNothing);
     },
   );
+
+  testWidgets('Empty stock links to empty shipments and then to new requests', (
+    tester,
+  ) async {
+    await launch(tester, scale: 2);
+    await scenario(tester, 'Data kosong');
+    await login(tester, 'Demo Toko');
+    expect(find.text('Pengiriman #0248'), findsNothing);
+    await tap(tester, 'Stok');
+    expect(find.text('Belum ada stok tercatat'), findsOneWidget);
+    await tap(tester, 'Buka pengiriman');
+    expect(find.text('Belum ada pengiriman'), findsOneWidget);
+    expect(find.textContaining('#0248'), findsNothing);
+    await tap(tester, 'Buka daftar permintaan');
+    expect(find.text('Belum ada permintaan'), findsOneWidget);
+    expect(find.text('#REQ-012'), findsNothing);
+    await tap(tester, 'Buat permintaan');
+    await enter(tester, 0, '2');
+    await tap(tester, 'Kirim permintaan');
+    expect(find.text('Permintaan Terkirim'), findsOneWidget);
+    await tap(tester, 'Permintaan');
+    expect(find.text('#REQ-013'), findsOneWidget);
+  });
 
   testWidgets(
     'Gagal menyimpan menjaga jumlah dan catatan, retry mencatat tepat sekali',
@@ -294,8 +315,10 @@ void main() {
     await login(tester, 'Demo Supervisor');
     await tap(tester, 'AI Agent');
     expect(find.text('Tidak ada rencana tertunda'), findsOneWidget);
-    await tap(tester, 'Lihat riwayat keputusan');
-    expect(find.text('Belum ada keputusan tercatat'), findsOneWidget);
+    await tap(tester, 'Riwayat & Audit Log');
+    expect(find.text('Belum ada keputusan'), findsOneWidget);
+    await tap(tester, 'Buka AI Agent');
+    expect(find.text('AI Agent Recap'), findsOneWidget);
   });
 
   testWidgets('Penugasan Sales membedakan gagal muat dari daftar kosong', (

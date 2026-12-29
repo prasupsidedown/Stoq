@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stoq/LoginScreen.dart';
-import 'package:stoq/dashboard_screen.dart';
+import 'package:stoq/presentation/dashboard_screen.dart';
 
 Future<void> _launch(
   WidgetTester tester, {
@@ -241,7 +241,7 @@ void main() {
       expect(find.text('Buka pengajuan AI Agent'), findsNothing);
       await _tap(tester, 'Coba susun ulang');
       expect(find.text('Rencana gagal disusun'), findsOneWidget);
-      await _tap(tester, 'Lihat riwayat keputusan');
+      await _tap(tester, 'Riwayat & Audit Log');
       expect(find.text('Laporan divalidasi · LPR-023'), findsOneWidget);
       expect(find.text('Buka rencana AI-022'), findsOneWidget);
       expect(find.text('Rencana disetujui · AI-022'), findsNothing);

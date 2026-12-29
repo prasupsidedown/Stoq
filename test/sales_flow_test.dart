@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:stoq/dashboard_screen.dart';
+import 'package:stoq/presentation/dashboard_screen.dart';
 import 'package:stoq/demo_role.dart';
 
 Future<void> _openSales(WidgetTester tester, {double textScale = 1}) async {
