@@ -1,61 +1,18 @@
-part of 'dashboard_screen.dart';
+part of '../dashboard_screen.dart';
 
 const _carriedStock = 'Stok bawaan · Rute Waru';
 const _salesLocations = [_carriedStock, 'Gudang distributor'];
-const _salesProducts = [_tea, _coffee];
+const _salesProducts = [tea, coffee];
 const _photoLimit = 3;
-const _photoSize = 5 * 1024 * 1024;
-
-class _SalesPhoto {
-  const _SalesPhoto(this.name, this.bytes);
-  final String name;
-  final Uint8List bytes;
-
-  static Future<_SalesPhoto> load(XFile file) async {
-    if (await file.length() > _photoSize) {
-      throw const FormatException('Foto melebihi 5 MB.');
-    }
-    final bytes = await file.readAsBytes();
-    if (bytes.length > _photoSize) {
-      throw const FormatException('Foto melebihi 5 MB.');
-    }
-    final png =
-        bytes.length >= 8 &&
-        const [
-          137,
-          80,
-          78,
-          71,
-          13,
-          10,
-          26,
-          10,
-        ].indexed.every((b) => bytes[b.$1] == b.$2);
-    final jpeg =
-        bytes.length >= 3 &&
-        bytes[0] == 255 &&
-        bytes[1] == 216 &&
-        bytes[2] == 255;
-    if (!png && !jpeg) throw const FormatException('Pilih foto JPG atau PNG.');
-    final preview = await ui.instantiateImageCodec(
-      bytes,
-      targetWidth: 132,
-      allowUpscaling: false,
-    );
-    try {
-      (await preview.getNextFrame()).image.dispose();
-    } finally {
-      preview.dispose();
-    }
-    return _SalesPhoto(file.name, bytes);
-  }
-}
 
 class _SalesStockReport extends StatefulWidget {
   const _SalesStockReport({
     required this.stock,
     required this.onTab,
     required this.onSave,
+    required this.onSaved,
+    required this.takeFault,
+    required this.simulateSave,
     required this.revisions,
     required this.onRevise,
     this.revision,
@@ -63,15 +20,18 @@ class _SalesStockReport extends StatefulWidget {
 
   final Map<(String, String), int> stock;
   final ValueChanged<_Tab> onTab;
-  final _SupervisorReport? revision;
-  final List<_SupervisorReport> revisions;
-  final ValueChanged<_SupervisorReport> onRevise;
-  final void Function(
+  final SupervisorReport? revision;
+  final List<SupervisorReport> revisions;
+  final ValueChanged<SupervisorReport> onRevise;
+  final ValueChanged<SalesActivity> onSaved;
+  final DemoScenario Function() takeFault;
+  final bool simulateSave;
+  final SalesActivity? Function(
     String location,
     String product,
     int units,
     String note,
-    List<_SalesPhoto> photos,
+    List<SalesPhoto> photos,
   )
   onSave;
 
@@ -83,11 +43,13 @@ class _SalesStockReportState extends State<_SalesStockReport> {
   final _form = GlobalKey<FormState>();
   final _amount = TextEditingController();
   final _note = TextEditingController();
-  final _photos = <_SalesPhoto>[];
+  final _photos = <SalesPhoto>[];
   String _location = _salesLocations.first;
   String _product = _salesProducts.first;
   String? _photoFeedback;
   bool _picking = false, _saving = false;
+  String? _saveError;
+  SalesActivity? _committed;
 
   @override
   void initState() {
@@ -109,6 +71,10 @@ class _SalesStockReportState extends State<_SalesStockReport> {
   }
 
   Future<void> _submit() async {
+    if (!_saving && _committed != null) {
+      widget.onSaved(_committed!);
+      return;
+    }
     if (_picking ||
         _saving ||
         !await _validateSalesForm(_form) ||
@@ -116,15 +82,42 @@ class _SalesStockReportState extends State<_SalesStockReport> {
         _saving) {
       return;
     }
-    setState(() => _saving = true);
+    final location = _location,
+        product = _product,
+        units = _salesInteger(_amount.text)!;
+    final note = _note.text.trim();
+    final photos = List<SalesPhoto>.unmodifiable(_photos);
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
     FocusScope.of(context).unfocus();
-    widget.onSave(
-      _location,
-      _product,
-      _salesInteger(_amount.text)!,
-      _note.text.trim(),
-      List.unmodifiable(_photos),
-    );
+    final fault = widget.takeFault();
+    if (widget.simulateSave) await Future<void>.delayed(demoDelay);
+    if (!mounted) return;
+    if (ModalRoute.of(context)?.isCurrent == false) {
+      setState(() => _saving = false);
+      return;
+    }
+    if (fault == DemoScenario.saveFailure) {
+      setState(() {
+        _saving = false;
+        _saveError = 'Koneksi terputus. Isi laporan masih ada.';
+      });
+      return;
+    }
+    final entry = widget.onSave(location, product, units, note, photos);
+    if (entry != null && fault != DemoScenario.saveUncertain) {
+      widget.onSaved(entry);
+      return;
+    }
+    setState(() {
+      _saving = false;
+      _committed = entry;
+      _saveError = entry == null
+          ? 'Laporan sudah berubah. Buka ulang laporan dari daftar.'
+          : 'Konfirmasi belum diterima. Cek hasil sebelum mengirim ulang.';
+    });
   }
 
   void _step(int step) {
@@ -143,7 +136,7 @@ class _SalesStockReportState extends State<_SalesStockReport> {
       _picking = true;
       _photoFeedback = null;
     });
-    final added = <_SalesPhoto>[];
+    final added = <SalesPhoto>[];
     String? feedback;
     try {
       final selected = await openFiles(
@@ -160,7 +153,7 @@ class _SalesStockReportState extends State<_SalesStockReport> {
       for (final file in selected.take(capacity)) {
         if (!mounted) return;
         try {
-          added.add(await _SalesPhoto.load(file));
+          added.add(await readSalesPhoto(file));
         } on FormatException catch (error) {
           feedback = error.message;
         } catch (_) {
@@ -188,6 +181,7 @@ class _SalesStockReportState extends State<_SalesStockReport> {
   Widget build(BuildContext context) {
     final last = widget.stock[(_location, _product)];
     final revision = widget.revision;
+    final locked = _saving || _committed != null;
     return _salesPage(
       title: revision == null ? 'Laporan Stok' : 'Perbaiki Laporan Stok',
       subtitle: revision?.reference ?? 'Perbarui jumlah stok yang kamu bawa.',
@@ -195,18 +189,33 @@ class _SalesStockReportState extends State<_SalesStockReport> {
       onTab: (tab) {
         if (tab != _Tab.boxes) widget.onTab(tab);
       },
-      action: _action(
-        _saving
-            ? 'Sedang menyimpan…'
-            : revision == null
-            ? 'Simpan laporan'
-            : 'Kirim ulang laporan',
-        _picking || _saving ? null : _submit,
-      ),
+      action: _stackActions([
+        if (_saveError case final message?) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              message,
+              style: _body(14, color: _redStatus.$2, bold: true),
+            ),
+          ),
+        ],
+        _action(
+          _saving
+              ? 'Sedang menyimpan…'
+              : _committed != null
+              ? 'Cek hasil simpan'
+              : _saveError != null
+              ? 'Kirim ulang laporan'
+              : revision == null
+              ? 'Simpan laporan'
+              : 'Kirim ulang laporan',
+          _picking || _saving ? null : _submit,
+        ),
+      ]),
       children: [
         if (revision == null)
           for (final report in widget.revisions.where(
-            (r) => r.status == _ReportStatus.returned,
+            (r) => !locked && r.status == ReportStatus.returned,
           )) ...[
             _InfoRow(
               'Perbaiki laporan ${report.id}',
@@ -218,126 +227,139 @@ class _SalesStockReportState extends State<_SalesStockReport> {
           ]
         else
           _TokoCard('Alasan perbaikan', revision.reason),
-        Form(
-          key: _form,
-          child: _SalesPanel(
-            children: [
-              if (revision == null)
-                _salesDropdown(
-                  'Lokasi stok',
-                  _salesLocations,
-                  _location,
-                  (value) => setState(() => _location = value),
-                )
-              else
-                _SalesField('Lokasi stok', child: _salesReadOnly(_location)),
-              const SizedBox(height: 12),
-              if (revision == null)
-                _salesDropdown(
-                  'Produk',
-                  _salesProducts,
-                  _product,
-                  (value) => setState(() => _product = value),
-                )
-              else
-                _SalesField('Produk', child: _salesReadOnly(_product)),
-              const SizedBox(height: 12),
-              _SalesField(
-                'Stok aktual (unit)',
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _stepButton('Kurangi satu unit', 'stoq-sales-minus', -1),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _salesQuantity(
-                        'Stok aktual (unit)',
-                        _amount,
-                        stepper: true,
+        ExcludeFocus(
+          excluding: locked,
+          child: IgnorePointer(
+            ignoring: locked,
+            child: Form(
+              key: _form,
+              child: _SalesPanel(
+                children: [
+                  if (revision == null)
+                    _salesDropdown(
+                      'Lokasi stok',
+                      _salesLocations,
+                      _location,
+                      (value) => setState(() => _location = value),
+                    )
+                  else
+                    _SalesField(
+                      'Lokasi stok',
+                      child: _salesReadOnly(_location),
+                    ),
+                  const SizedBox(height: 12),
+                  if (revision == null)
+                    _salesDropdown(
+                      'Produk',
+                      _salesProducts,
+                      _product,
+                      (value) => setState(() => _product = value),
+                    )
+                  else
+                    _SalesField('Produk', child: _salesReadOnly(_product)),
+                  const SizedBox(height: 12),
+                  _SalesField(
+                    'Stok aktual (unit)',
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _stepButton(
+                          'Kurangi satu unit',
+                          'stoq-sales-minus',
+                          -1,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _salesQuantity(
+                            'Stok aktual (unit)',
+                            _amount,
+                            stepper: true,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _stepButton('Tambah satu unit', 'stoq-sales-plus', 1),
+                      ],
+                    ),
+                  ),
+                  if (last != null) ...[
+                    const SizedBox(height: 4),
+                    Text('Laporan terakhir: $last unit', style: _body(12)),
+                  ],
+                  const SizedBox(height: 12),
+                  _salesNotes(
+                    'Catatan selisih (opsional)',
+                    'Contoh: 2 unit rusak kemasan, 1 unit hilang',
+                    _note,
+                  ),
+                  const SizedBox(height: 12),
+                  _salesPair(
+                    'Lampiran foto (opsional)',
+                    Text(
+                      'Maks. $_photoLimit foto',
+                      textAlign: TextAlign.end,
+                      style: _body(13),
+                    ),
+                    strong: true,
+                  ),
+                  _smallSpace,
+                  if (_photos.length < _photoLimit)
+                    OutlinedButton.icon(
+                      onPressed: _picking ? null : _pickPhotos,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: stoqInk,
+                        backgroundColor: const Color(0xFFE4F1ED),
+                        side: const BorderSide(color: Color(0xFF68847A)),
+                        minimumSize: const Size(0, 64),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 12,
+                        ),
+                      ),
+                      icon: const StoqIcon('stoq-sales-camera', size: 24),
+                      label: Text(
+                        _picking ? 'Membaca foto…' : 'Pilih foto',
+                        textAlign: TextAlign.center,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    _stepButton('Tambah satu unit', 'stoq-sales-plus', 1),
+                  if (_picking) ...[
+                    _smallSpace,
+                    const LinearProgressIndicator(
+                      semanticsLabel: 'Membaca lampiran',
+                    ),
                   ],
-                ),
-              ),
-              if (last != null) ...[
-                const SizedBox(height: 4),
-                Text('Laporan terakhir: $last unit', style: _body(12)),
-              ],
-              const SizedBox(height: 12),
-              _salesNotes(
-                'Catatan selisih (opsional)',
-                'Contoh: 2 unit rusak kemasan, 1 unit hilang',
-                _note,
-              ),
-              const SizedBox(height: 12),
-              _salesPair(
-                'Lampiran foto (opsional)',
-                Text(
-                  'Maks. $_photoLimit foto',
-                  textAlign: TextAlign.end,
-                  style: _body(13),
-                ),
-                strong: true,
-              ),
-              _smallSpace,
-              if (_photos.length < _photoLimit)
-                OutlinedButton.icon(
-                  onPressed: _picking ? null : _pickPhotos,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: stoqInk,
-                    backgroundColor: const Color(0xFFE4F1ED),
-                    side: const BorderSide(color: Color(0xFF68847A)),
-                    minimumSize: const Size(0, 64),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                  if (_photoFeedback case final feedback?) ...[
+                    _smallSpace,
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        feedback,
+                        style: _body(13, color: const Color(0xFF852421)),
+                      ),
                     ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
+                  ],
+                  if (_photos.isNotEmpty) ...[
+                    _smallSpace,
+                    _SalesAttachments(
+                      _photos,
+                      onRemove: _picking
+                          ? null
+                          : (i) => setState(() {
+                              _photos.removeAt(i);
+                              _photoFeedback = null;
+                            }),
                     ),
+                  ],
+                  const SizedBox(height: 6),
+                  Text(
+                    'JPG/PNG, maks. 5 MB per foto. Foto tidak diunggah di mode demo.',
+                    style: _body(12),
                   ),
-                  icon: const StoqIcon('stoq-sales-camera', size: 24),
-                  label: Text(
-                    _picking ? 'Membaca foto…' : 'Pilih foto',
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-              if (_picking) ...[
-                _smallSpace,
-                const LinearProgressIndicator(
-                  semanticsLabel: 'Membaca lampiran',
-                ),
-              ],
-              if (_photoFeedback case final feedback?) ...[
-                _smallSpace,
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    feedback,
-                    style: _body(13, color: const Color(0xFF852421)),
-                  ),
-                ),
-              ],
-              if (_photos.isNotEmpty) ...[
-                _smallSpace,
-                _SalesAttachments(
-                  _photos,
-                  onRemove: _picking
-                      ? null
-                      : (i) => setState(() {
-                          _photos.removeAt(i);
-                          _photoFeedback = null;
-                        }),
-                ),
-              ],
-              const SizedBox(height: 6),
-              Text(
-                'JPG/PNG, maks. 5 MB per foto. Foto tidak diunggah di mode demo.',
-                style: _body(12),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ],
@@ -505,7 +527,7 @@ class _SalesVisitState extends State<_SalesVisit> {
 
 class _SalesAttachments extends StatelessWidget {
   const _SalesAttachments(this.photos, {this.onRemove});
-  final List<_SalesPhoto> photos;
+  final List<SalesPhoto> photos;
   final ValueChanged<int>? onRemove;
 
   @override

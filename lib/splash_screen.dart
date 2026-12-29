@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'LoginScreen.dart';
 import 'intro_theme.dart';
+import 'onboarding_preferences.dart';
 import 'onboarding_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -21,10 +23,14 @@ class _SplashScreenState extends State<SplashScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1400),
     );
-    _progress.forward().then((_) {
+    final seen = hasSeenOnboarding();
+    _progress.forward().then((_) async {
+      final skip = await seen;
       if (!mounted) return;
       Navigator.of(context).pushReplacement<void, void>(
-        MaterialPageRoute(builder: (_) => const OnboardingScreen()),
+        MaterialPageRoute(
+          builder: (_) => skip ? const LoginScreen() : const OnboardingScreen(),
+        ),
       );
     });
   }

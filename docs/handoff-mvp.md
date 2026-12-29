@@ -4,6 +4,27 @@
 
 Handoff ini menetapkan tampilan dan perilaku frontend. Nama route, nama status internal, dan aturan pertukaran data di bawah ini adalah acuan implementasi, bukan kontrak API yang sudah tersedia.
 
+## Cara mencoba di Flutter
+
+- Jalankan `flutter run` dan pilih akun demo. Dari layar login, **Skenario handoff** membuka simulasi kosong, gagal muat, gagal simpan, respons simpan tertunda, serta login gagal. Memilih skenario baru mengulang data demo. Berganti akun tanpa mengganti skenario mempertahankan transaksi dalam sesi yang sama.
+- **Gagal muat daftar:** buka Stok (Toko) atau Penugasan (Sales), muat ulang, lalu segarkan lagi untuk melihat data lama dipertahankan dengan aksi terkait diblokir. **Respons simpan tertunda:** simpan laporan Sales dan gunakan **Cek hasil simpan** untuk membuka bukti tanpa mengirim ulang.
+- **Demo normal:** buat permintaan Kopi Sachet 20 g dari Toko. Masuk sebagai Supervisor → **AI Agent → Susun rencana permintaan** → tinjau dan setujui. Masuk sebagai Sales, buka tugas berdasarkan ID permintaan dan catat penyerahan. Kembali sebagai Toko, buka kiriman baru dan catat penerimaan. Untuk retur, ajukan dari Toko lalu gunakan **Susun rencana retur** di Supervisor sebelum Sales mencatat pengambilan.
+- Jalankan `flutter test test/handoff_flow_test.dart`. Login, kalkulasi, data, dan gangguan jaringan di atas adalah simulasi dalam memori. Belum ada autentikasi, penyimpanan permanen, server, atau layanan AI produksi.
+
+### Cek tampilan handoff
+
+| Variasi FigCraft | Cara membuka di Flutter |
+| --- | --- |
+| Toko, Sales, Supervisor, dan Audit Log kosong | Pilih **Data kosong**. Buka **Stok** Toko, **Penugasan** Sales, atau **AI Agent** Supervisor. Dari panel AI Agent, buka **Riwayat & Audit Log**. Dari stok Toko, **Buka pengiriman → Buka daftar permintaan** menguji dua daftar kosong yang lain. |
+| Filter retur kosong | Pilih **Filter retur kosong** → Toko → **Riwayat → Retur**. **Tampilkan semua transaksi** kembali ke riwayat yang masih punya permintaan dan penerimaan. |
+| Memuat dan gagal (Toko/Sales) | Pilih **Gagal muat daftar**, lalu buka **Stok** Toko atau **Penugasan** Sales. Coba muat ulang dan segarkan lagi untuk melihat perbedaan gagal pertama dan gagal saat data lama masih tersedia. |
+| Memuat, gagal, dan stok berubah (Supervisor) | Validasi laporan stok lalu tinjau rencana lama. **Muat rencana terbaru** menampilkan proses kalkulasi. Untuk gagal, catat dan validasi stok nol pada kedua produk gudang, lalu ulangi kalkulasi. |
+| Menyimpan dan gagal menyimpan (Sales) | Pilih **Gagal simpan laporan** → Sales → **Stok**. Pesan gagal muncul di atas **Kirim ulang laporan** tanpa menghapus form. Foto hanya dilampirkan lokal di demo. |
+| Penerimaan berselisih dan retur 320 dp | Ubah jumlah penerimaan dari acuan kirim, atau masukkan retur yang melebihi kuota. Field menampilkan alasan yang harus diisi atau batas jumlah yang sah. |
+| Kredensial keliru | Pilih **Kredensial keliru** lalu masukkan kata sandi contoh. Pesan muncul di kolom kata sandi dan tombol masuk aktif lagi setelah input diubah. |
+
+Onboarding hanya muncul saat pertama membuka aplikasi atau setelah data lokal dihapus. Selesai maupun **Lewati** menyimpan preferensi lokal. Dalam demo distribusi, permintaan tanpa stok tetap menunggu, tetapi tidak menahan permintaan berikutnya yang bisa dilayani. Spesimen kontrol dan panduan FigCraft adalah acuan komponen, bukan layar tambahan.
+
 ## Route dan navigasi
 
 | Peran | Tab | Layar turunan |

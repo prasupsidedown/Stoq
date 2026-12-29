@@ -1,9 +1,122 @@
-part of 'dashboard_screen.dart';
+part of '../dashboard_screen.dart';
+
+const _supervisorTabs = [_Tab.home, _Tab.stock, _Tab.team, _Tab.ai];
+const _redStatus = (Color(0xFFFFE1DE), Color(0xFF852421));
+
+extension _PlanPresentation on PlanStatus {
+  String get label => switch (this) {
+    PlanStatus.pending => 'Menunggu',
+    PlanStatus.approved => 'Disetujui',
+    PlanStatus.replanning => 'Susun ulang diminta',
+    PlanStatus.rejected => 'Ditolak',
+  };
+  (Color, Color) get colors => switch (this) {
+    PlanStatus.pending || PlanStatus.replanning => _amber,
+    PlanStatus.approved => _mint,
+    PlanStatus.rejected => _redStatus,
+  };
+}
+
+extension _ReportPresentation on ReportStatus {
+  String get label => switch (this) {
+    ReportStatus.pending => 'Menunggu',
+    ReportStatus.validated => 'Tervalidasi',
+    ReportStatus.returned => 'Menunggu revisi',
+  };
+  (Color, Color) get colors => this == ReportStatus.validated ? _mint : _amber;
+}
 
 const _spvLabel = 'Supervisor';
 const _spvWarm = (Color(0xFFFFF0CC), Color(0xFF714306));
 
 extension _SupervisorPages on _DashboardScreenState {
+  List<Widget> _supervisor() => [
+    StoqSurface(
+      dark: true,
+      radius: 22,
+      padding: const EdgeInsets.all(16),
+      onTap: () => _select(_Tab.ai),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Keputusan hari ini',
+                  style: _body(14, color: Colors.white, bold: true),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: _spv.pending != null || _spv.pendingReports > 0
+                      ? const _Tag('Perlu ditinjau', _amber)
+                      : const _Tag('Tidak ada antrean', _mint),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (final (label, count) in [
+                ('Rencana AI', _spv.pending == null ? 0 : 1),
+                ('Laporan masuk', _spv.pendingReports),
+              ])
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: _body(12, color: _navInk)),
+                      const SizedBox(height: 2),
+                      Text('$count', style: _heading(24, color: Colors.white)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          _smallSpace,
+          Text(
+            'Tinjau rencana AI',
+            style: _body(14, color: stoqLime, bold: true),
+          ),
+        ],
+      ),
+    ),
+    _space,
+    const _SectionTitle('Ringkasan distribusi'),
+    _smallSpace,
+    _metrics([(_spvTotal, 'Unit tersedia'), ('6', 'Permintaan toko')]),
+    _smallSpace,
+    _metrics([
+      (
+        '${_salesData.completedCount} / ${_salesData.taskCount}',
+        'Tugas selesai',
+      ),
+      ('4 unit', 'Retur dijadwalkan'),
+    ]),
+    _space,
+    const _SectionTitle('Tindak lanjut'),
+    _smallSpace,
+    _InfoRow(
+      'Validasi Laporan',
+      'stoq-report',
+      detail: _spv.pendingReports == 0
+          ? 'Tidak ada laporan yang menunggu'
+          : '${_spv.pendingReports} laporan stok menunggu tinjauan',
+      onTap: _openLatestReport,
+    ),
+    _smallSpace,
+    _InfoRow(
+      'Riwayat & Audit Log',
+      'stoq-history',
+      detail: 'Keputusan dan hasil eksekusi',
+      onTap: _openAuditLog,
+    ),
+  ];
+
   String get _spvTitle => switch (_tab) {
     _Tab.stock => 'Monitoring Stok',
     _Tab.team => 'Monitoring Sales',
@@ -48,21 +161,20 @@ extension _SupervisorPages on _DashboardScreenState {
   Widget? _spvTabAction() => switch (_tab) {
     _Tab.team => _action('Tinjau laporan operasional', _openLatestReport),
     _Tab.ai when _spv.calculating => null,
-    _Tab.ai when _spv.calculationFailed => _spvActions([
-      _action(
-        'Coba susun ulang',
-        () => _spvRecalculate(replacing: _spv.pending),
+    _Tab.ai when _spv.calculationFailed => _action(
+      'Coba susun ulang',
+      () => _spvRecalculate(
+        replacing: _spv.pending,
+        order: _operations.waitingOrder ?? _spv.failedOrder,
       ),
-      _action('Lihat riwayat keputusan', _openAuditLog, primary: false),
-    ]),
-    _Tab.ai when _spv.pending != null => _spvActions([
+    ),
+    _Tab.ai when _spv.pending != null => _stackActions([
       _action('Buka pengajuan AI Agent', () => _openPlan(_spv.pending!)),
+      ?_spvOrderAction(),
       _action('Lihat riwayat keputusan', _openAuditLog, primary: false),
     ]),
-    _Tab.ai => _spvActions([
-      _action('Pantau stok', () => _select(_Tab.stock)),
-      _action('Lihat riwayat keputusan', _openAuditLog, primary: false),
-    ]),
+    _Tab.ai =>
+      _spvOrderAction() ?? _action('Pantau stok', () => _select(_Tab.stock)),
     _ => null,
   };
 
@@ -90,7 +202,12 @@ extension _SupervisorPages on _DashboardScreenState {
     const _SectionTitle('Stok per lokasi'),
     _smallSpace,
     for (final (name, subtitle, units, icon) in [
-      (_hub, 'Persediaan pusat distribusi', _spv.warehouseUnits, 'stoq-stock'),
+      (
+        warehouse,
+        'Persediaan pusat distribusi',
+        _spv.warehouseUnits,
+        'stoq-stock',
+      ),
       ('Tim Sales', 'Stok dibawa tim lapangan', 96, 'stoq-team'),
       ('Toko mitra', 'Stok tercatat di 8 toko', _spv.storeUnits, 'stoq-home'),
     ]) ...[
@@ -101,10 +218,14 @@ extension _SupervisorPages on _DashboardScreenState {
     const _SectionTitle('Stok perlu perhatian'),
     _smallSpace,
     _spvPanel([
-      _salesPair(_immortal, const _Tag('Stok rendah', _spvWarm), strong: true),
+      _salesPair(
+        immortalStore,
+        const _Tag('Stok rendah', _spvWarm),
+        strong: true,
+      ),
       _smallSpace,
       Text(
-        '$_smallCoffee tersisa ${_spv.lowStock} unit. Batas minimum 12 unit.',
+        '$bottledCoffee tersisa ${_spv.lowStock} unit. Batas minimum 12 unit.',
         style: _body(14),
       ),
       _smallSpace,
@@ -151,51 +272,42 @@ extension _SupervisorPages on _DashboardScreenState {
   List<Widget> _spvRecap() {
     final plan = _spv.pending;
     if (_spv.calculating || _spv.calculationFailed || plan == null) {
+      final loading = _spv.calculating;
+      final failed = _spv.calculationFailed;
       return [
-        _spvPanel([
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              _spv.calculating
-                  ? 'Menyusun ulang rencana'
-                  : _spv.calculationFailed
-                  ? 'Rencana gagal disusun'
-                  : 'Tidak ada rencana tertunda',
-              style: _heading(18),
-            ),
+        _HandoffStateCard(
+          loading
+              ? 'Menyusun ulang rencana'
+              : failed
+              ? 'Rencana gagal disusun'
+              : 'Tidak ada rencana tertunda',
+          loading
+              ? 'Menyesuaikan jumlah barang dan urutan kunjungan dengan stok terbaru.'
+              : failed
+              ? 'Coba hitung ulang dengan data stok terbaru. Keputusan sebelumnya tetap tersimpan.'
+              : 'Pengajuan baru akan muncul di sini saat AI selesai menyusun rencana.',
+          !loading && !failed ? 'stoq-supervisor-check' : 'stoq-ai',
+          loading: loading,
+          failed: failed && !loading,
+        ),
+        if (!loading) ...[
+          _space,
+          const _SectionTitle('Akses cepat'),
+          _smallSpace,
+          _InfoRow(
+            'Validasi laporan',
+            'stoq-report',
+            detail: 'Periksa laporan stok Sales',
+            onTap: _openLatestReport,
           ),
           _smallSpace,
-          Text(
-            _spv.calculating
-                ? 'Menyesuaikan jumlah barang dengan stok demo terbaru.'
-                : _spv.calculationFailed
-                ? 'Tidak ada stok gudang yang bisa dialokasikan. Periksa laporan stok, lalu coba susun ulang.'
-                : 'Keputusan sebelumnya tetap tersedia di Audit Log.',
-            style: _body(14),
+          _InfoRow(
+            'Riwayat & Audit Log',
+            'stoq-history',
+            detail: 'Lihat keputusan sebelumnya',
+            onTap: _openAuditLog,
           ),
-          if (_spv.calculating) ...[
-            _space,
-            const LinearProgressIndicator(
-              semanticsLabel: 'Menyusun ulang rencana',
-            ),
-          ],
-        ]),
-        _space,
-        const _SectionTitle('Akses cepat'),
-        _smallSpace,
-        _InfoRow(
-          'Validasi laporan',
-          'stoq-report',
-          detail: 'Periksa laporan stok Sales',
-          onTap: _openLatestReport,
-        ),
-        _smallSpace,
-        _InfoRow(
-          'Riwayat & Audit Log',
-          'stoq-history',
-          detail: 'Lihat keputusan sebelumnya',
-          onTap: _openAuditLog,
-        ),
+        ],
       ];
     }
     return [
@@ -226,27 +338,49 @@ extension _SupervisorPages on _DashboardScreenState {
       _space,
       const _SectionTitle('Temuan dan rekomendasi'),
       _smallSpace,
-      _spvListRow(
-        'Stok menipis',
-        'Toko Immortal · isi ulang ${plan.jobs.first.units} unit',
-        'stoq-stock',
-      ),
-      _smallSpace,
-      _spvListRow(
-        'Redistribusi stok',
-        'Alihkan ${plan.jobs[1].units} unit ke Toko Mekar',
-        'stoq-team',
-      ),
-      _smallSpace,
-      _spvListRow(
-        'Retur siap diambil',
-        'Ambil ${plan.jobs.last.units} unit dari Toko Mexico',
-        'stoq-history',
-      ),
+      if (plan.jobs.first.order case final order?)
+        _spvListRow(
+          order.retur ? 'Retur dari Toko' : 'Permintaan dari Toko',
+          '${order.entry.id} · ${plan.jobs.first.units} unit ${order.product}',
+          order.retur ? 'stoq-history' : 'stoq-request',
+        )
+      else ...[
+        _spvListRow(
+          'Stok menipis',
+          'Toko Immortal · isi ulang ${plan.jobs.first.units} unit',
+          'stoq-stock',
+        ),
+        _smallSpace,
+        _spvListRow(
+          'Redistribusi stok',
+          'Alihkan ${plan.jobs[1].units} unit ke Toko Mekar',
+          'stoq-team',
+        ),
+        _smallSpace,
+        _spvListRow(
+          'Retur siap diambil',
+          'Ambil ${plan.jobs.last.units} unit dari Toko Mexico',
+          'stoq-history',
+        ),
+      ],
     ];
   }
 
-  void _openPlan(_DistributionPlan plan) => Navigator.of(context).push<void>(
+  Widget? _spvOrderAction() {
+    final order = _operations.waitingOrder;
+    if (order == null ||
+        _spv.calculating ||
+        identical(_spv.pending?.jobs.first.order, order)) {
+      return null;
+    }
+    return _action(
+      order.retur ? 'Susun rencana retur' : 'Susun rencana permintaan',
+      () => _spvRecalculate(replacing: _spv.pending, order: order),
+      primary: _spv.pending == null,
+    );
+  }
+
+  void _openPlan(DistributionPlan plan) => Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (page) {
         ModalRoute.isCurrentOf(page);
@@ -277,15 +411,20 @@ extension _SupervisorPages on _DashboardScreenState {
             for (final (index, job) in plan.jobs.indexed) ...[
               _spvPanel([
                 _salesPair(
-                  index == 0 ? 'Distribusi' : job.title,
+                  index == 0 && !job.pickupJob ? 'Distribusi' : job.title,
                   _Tag('${job.units} unit', _mutedMint),
                   strong: true,
                 ),
                 _smallSpace,
                 Text(
-                  '${job.origin} → ${job.pickupJob ? _hub : job.store}',
+                  '${job.origin} → ${job.pickupJob ? warehouse : job.store}',
                   style: _body(14),
                 ),
+                if (job.order case final order?)
+                  Text(
+                    '${order.entry.id} · ${order.product} · diajukan ${order.units} unit',
+                    style: _body(14),
+                  ),
                 const SizedBox(height: 4),
                 Text(
                   '${const ['Raka Pratama', 'Nadia Putri', 'Dimas Satria'][index]} · ${job.time}',
@@ -300,9 +439,7 @@ extension _SupervisorPages on _DashboardScreenState {
     ),
   );
 
-  void _openApproval(
-    _DistributionPlan plan,
-  ) => Navigator.of(context).push<void>(
+  void _openApproval(DistributionPlan plan) => Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (page) {
         ModalRoute.isCurrentOf(page);
@@ -313,7 +450,7 @@ extension _SupervisorPages on _DashboardScreenState {
           'Tentukan tindak lanjut untuk rencana ${plan.id}.',
           _Tab.ai,
           action: pending
-              ? _spvActions([
+              ? _stackActions([
                   if (stale)
                     _action(
                       'Muat rencana terbaru',
@@ -325,17 +462,17 @@ extension _SupervisorPages on _DashboardScreenState {
                     stale || _spv.calculating
                         ? null
                         : () =>
-                              _confirmSpvPlan(page, plan, _PlanStatus.approved),
+                              _confirmSpvPlan(page, plan, PlanStatus.approved),
                   ),
                   if (!stale) ...[
                     _action(
                       'Minta AI susun ulang',
-                      () => _confirmSpvPlan(page, plan, _PlanStatus.replanning),
+                      () => _confirmSpvPlan(page, plan, PlanStatus.replanning),
                       primary: false,
                     ),
                     _action(
                       'Tolak rencana',
-                      () => _confirmSpvPlan(page, plan, _PlanStatus.rejected),
+                      () => _confirmSpvPlan(page, plan, PlanStatus.rejected),
                       primary: false,
                       foreground: Color(0xFF852421),
                     ),
@@ -355,11 +492,13 @@ extension _SupervisorPages on _DashboardScreenState {
               for (final (index, job) in plan.jobs.indexed) ...[
                 _space,
                 _salesPair(
-                  const [
-                    'Distribusi ke Toko Immortal',
-                    'Realokasi ke Toko Mekar',
-                    'Retur dari Toko Mexico',
-                  ][index],
+                  job.order == null
+                      ? const [
+                          'Distribusi ke Toko Immortal',
+                          'Realokasi ke Toko Mekar',
+                          'Retur dari Toko Mexico',
+                        ][index]
+                      : '${job.title} · ${job.order!.entry.id}',
                   _spvNumber('${job.units} unit'),
                   labelFlex: 2,
                 ),
@@ -402,7 +541,7 @@ extension _SupervisorPages on _DashboardScreenState {
   );
 
   void _openReasoning(
-    _DistributionPlan plan,
+    DistributionPlan plan,
   ) => Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (_) => _spvPage(
@@ -431,7 +570,7 @@ extension _SupervisorPages on _DashboardScreenState {
               Text(job.title, style: _heading(16)),
               _smallSpace,
               Text(
-                '${job.origin} → ${job.pickupJob ? _hub : job.store}',
+                '${job.origin} → ${job.pickupJob ? warehouse : job.store}',
                 style: _body(14),
               ),
               Text(
@@ -453,11 +592,15 @@ extension _SupervisorPages on _DashboardScreenState {
   );
 
   Future<void> _spvRecalculate({
-    _DistributionPlan? replacing,
+    DistributionPlan? replacing,
     bool openNew = true,
+    TokoOrder? order,
   }) async {
     if (_spv.calculating) return;
-    final work = _spv.recalculate(replacing: replacing);
+    final work = _operations.recalculatePlan(
+      replacing: replacing,
+      order: order,
+    );
     _updateDashboard(() {});
     if (openNew) _goSpvTab(_Tab.ai);
     await work;
@@ -467,16 +610,16 @@ extension _SupervisorPages on _DashboardScreenState {
 
   Future<void> _confirmSpvPlan(
     BuildContext from,
-    _DistributionPlan plan,
-    _PlanStatus action,
+    DistributionPlan plan,
+    PlanStatus action,
   ) async {
     final (title, note, label) = switch (action) {
-      _PlanStatus.approved => (
+      PlanStatus.approved => (
         'Setujui rencana ${plan.id}?',
         '${plan.jobs.length} tugas akan diterbitkan ke Sales dalam sesi demo. Stok belum berpindah.',
         'Konfirmasi persetujuan',
       ),
-      _PlanStatus.replanning => (
+      PlanStatus.replanning => (
         'Minta AI susun ulang?',
         'Rencana ini ditutup dan rencana demo pengganti harus ditinjau lagi.',
         'Konfirmasi susun ulang',
@@ -492,12 +635,12 @@ extension _SupervisorPages on _DashboardScreenState {
       title,
       note,
       label,
-      reasonRequired: action != _PlanStatus.approved,
+      reasonRequired: action != PlanStatus.approved,
     );
     if (!mounted || !from.mounted || reason == null) return;
     var saved = false;
     _updateDashboard(
-      () => saved = _spv.decidePlan(plan, action, reason, _salesData),
+      () => saved = _operations.decidePlan(plan, action, reason),
     );
     if (!saved) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -506,13 +649,13 @@ extension _SupervisorPages on _DashboardScreenState {
       return;
     }
     final (heading, status, detail, icon) = switch (action) {
-      _PlanStatus.approved => (
+      PlanStatus.approved => (
         'Rencana Disetujui',
         'Persetujuan tercatat',
         '${plan.jobs.length} tugas tersedia di Penugasan Demo Sales. Tidak ada stok yang dipindahkan saat persetujuan.',
         'stoq-supervisor-check',
       ),
-      _PlanStatus.replanning => (
+      PlanStatus.replanning => (
         'Replanning Diminta',
         'Menunggu rencana baru',
         'Rencana demo pengganti akan kembali menunggu tinjauan.\n\nAlasan: $reason',
@@ -538,7 +681,9 @@ extension _SupervisorPages on _DashboardScreenState {
         ),
       ),
     );
-    if (action == _PlanStatus.replanning) await _spvRecalculate(openNew: false);
+    if (action == PlanStatus.replanning) {
+      await _spvRecalculate(openNew: false, order: plan.jobs.first.order);
+    }
   }
 
   void _openLatestReport() {
@@ -572,7 +717,7 @@ extension _SupervisorPages on _DashboardScreenState {
     );
   }
 
-  void _openSpvReport(_SupervisorReport report) =>
+  void _openSpvReport(SupervisorReport report) =>
       Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (page) {
@@ -585,8 +730,8 @@ extension _SupervisorPages on _DashboardScreenState {
               'Validasi Laporan',
               'Periksa data stok dan catatan aktivitas sales.',
               _Tab.team,
-              action: report.status == _ReportStatus.pending
-                  ? _spvActions([
+              action: report.status == ReportStatus.pending
+                  ? _stackActions([
                       _action(
                         'Validasi laporan',
                         () => _confirmSpvReport(page, report, true),
@@ -669,7 +814,7 @@ extension _SupervisorPages on _DashboardScreenState {
 
   Future<void> _confirmSpvReport(
     BuildContext from,
-    _SupervisorReport report,
+    SupervisorReport report,
     bool validate,
   ) async {
     final reason = await _spvConfirm(
@@ -683,7 +828,9 @@ extension _SupervisorPages on _DashboardScreenState {
     );
     if (!mounted || !from.mounted || reason == null) return;
     var saved = false;
-    _updateDashboard(() => saved = _spv.decideReport(report, validate, reason));
+    _updateDashboard(
+      () => saved = _operations.decideReport(report, validate, reason),
+    );
     if (!saved) return;
     Navigator.of(from).pushReplacement<void, void>(
       MaterialPageRoute(
@@ -714,7 +861,7 @@ extension _SupervisorPages on _DashboardScreenState {
     subtitle,
     plan ? _Tab.ai : _Tab.team,
     action: plan
-        ? _spvActions([
+        ? _stackActions([
             _action('Buka Audit Log', _openAuditLog),
             _action(
               'Kembali ke AI Agent',
@@ -757,7 +904,16 @@ extension _SupervisorPages on _DashboardScreenState {
           'Riwayat & Audit Log',
           'Jejak keputusan dan hasil eksekusi AI Agent.',
           _Tab.ai,
+          action: _spv.audit.isEmpty
+              ? _action('Buka AI Agent', () => _goSpvTab(_Tab.ai))
+              : null,
           children: [
+            if (_spv.audit.isEmpty)
+              const _HandoffStateCard(
+                'Belum ada keputusan',
+                'Riwayat akan muncul saat rencana dibuat atau Supervisor mencatat keputusan.',
+                'stoq-history',
+              ),
             if (session.isNotEmpty) ...[
               const _SectionTitle('Sesi demo ini'),
               _smallSpace,
@@ -767,17 +923,23 @@ extension _SupervisorPages on _DashboardScreenState {
               ],
               _smallSpace,
             ],
-            const _SectionTitle('22 Desember 2026'),
-            _smallSpace,
-            for (final entry in _spv.audit.where(
-              (e) => !e.history && e.time != null,
-            )) ...[_spvAuditCard(entry), _smallSpace],
-            _smallSpace,
-            const _SectionTitle('21 Desember 2026'),
-            _smallSpace,
-            for (final entry in _spv.audit.where((e) => e.history)) ...[
-              _spvAuditCard(entry),
+            if (_spv.audit.any(
+              (entry) => !entry.history && entry.time != null,
+            )) ...[
+              const _SectionTitle('22 Desember 2026'),
               _smallSpace,
+              for (final entry in _spv.audit.where(
+                (e) => !e.history && e.time != null,
+              )) ...[_spvAuditCard(entry), _smallSpace],
+              _smallSpace,
+            ],
+            if (_spv.audit.any((entry) => entry.history)) ...[
+              const _SectionTitle('21 Desember 2026'),
+              _smallSpace,
+              for (final entry in _spv.audit.where((e) => e.history)) ...[
+                _spvAuditCard(entry),
+                _smallSpace,
+              ],
             ],
           ],
         );
@@ -785,7 +947,7 @@ extension _SupervisorPages on _DashboardScreenState {
     ),
   );
 
-  Widget _spvAuditCard(_AuditEntry entry) => _spvPanel([
+  Widget _spvAuditCard(AuditEntry entry) => _spvPanel([
     if (entry.time case final time?)
       _salesPair(entry.title, _Tag(time, _mutedMint), strong: true)
     else
@@ -864,16 +1026,6 @@ Widget _spvListRow(String title, String detail, String icon, {Widget? badge}) =>
         ],
       ),
     );
-
-Widget _spvActions(List<Widget> actions) => Column(
-  crossAxisAlignment: CrossAxisAlignment.stretch,
-  children: [
-    for (final (i, action) in actions.indexed) ...[
-      if (i > 0) _smallSpace,
-      action,
-    ],
-  ],
-);
 
 Future<String?> _spvConfirm(
   BuildContext context,
@@ -956,7 +1108,7 @@ class _SupervisorConfirmationState extends State<_SupervisorConfirmation> {
               ),
             ],
             _space,
-            _spvActions([
+            _stackActions([
               _action(
                 widget.label,
                 _submitted || (widget.reasonRequired && _reason.isEmpty)

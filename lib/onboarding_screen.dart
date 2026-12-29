@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'LoginScreen.dart';
 import 'intro_theme.dart';
+import 'onboarding_preferences.dart';
 import 'stoq_surface.dart';
 
 const _slides = [
@@ -45,9 +46,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  void _openLogin() {
+  Future<void> _openLogin() async {
     if (_leaving) return;
     _leaving = true;
+    await markOnboardingSeen();
+    if (!mounted) return;
     Navigator.of(context).pushReplacement<void, void>(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
     );

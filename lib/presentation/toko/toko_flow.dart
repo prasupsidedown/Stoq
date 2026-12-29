@@ -1,185 +1,201 @@
-part of 'dashboard_screen.dart';
+part of '../dashboard_screen.dart';
+
+const _deliveries = [
+  (
+    'Pengiriman #0248',
+    '16 unit tiba di toko',
+    'Konfirmasi',
+    'stoq-delivery',
+    (Color(0xFFD9EBFF), Color(0xFF19487A)),
+  ),
+  (
+    'Pengiriman #0241',
+    '8 unit diterima',
+    'Diterima',
+    'stoq-archive',
+    (Color(0xFFC9F1DD), Color(0xFF13533B)),
+  ),
+  (
+    'Pengiriman #0236',
+    '12 unit dalam perjalanan',
+    'Dikirim',
+    'stoq-archive',
+    _amber,
+  ),
+];
+
+TextStyle _heading(
+  double size, {
+  Color color = stoqInk,
+  double height = 1.28,
+}) => TextStyle(
+  fontFamily: 'Montserrat',
+  fontWeight: FontWeight.w700,
+  fontSize: size,
+  height: height,
+  letterSpacing: 0,
+  color: color,
+);
+
+TextStyle _body(double size, {Color color = stoqMuted, bool bold = false}) =>
+    TextStyle(
+      fontSize: size,
+      height: 1.4,
+      letterSpacing: 0,
+      color: color,
+      fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+    );
 
 const _tokoTabs = [_Tab.home, _Tab.request, _Tab.boxes, _Tab.history];
-const _coffee = 'Kopi Sachet 20 g';
-const _tea = 'Teh Celup Kotak';
-const _manifest = {_tea: 10, _coffee: 6};
 const _green = Color(0xFF13533B);
 const _brown = Color(0xFF714306);
 
-enum _TokoKind {
-  request(
-    'Permintaan',
-    'Permintaan Barang',
-    'Ajukan stok ke distributor.',
-    'Kirim permintaan',
-    _Tab.request,
-  ),
-  stock(
-    'Laporan stok',
-    'Konfirmasi Stok Sisa',
-    'Laporkan jumlah aktual di rak dan gudang.',
-    'Konfirmasi stok sisa',
-    _Tab.boxes,
-  ),
-  receipt(
-    'Penerimaan',
-    'Konfirmasi Penerimaan',
-    'Cocokkan barang dengan kiriman dari sales.',
-    'Konfirmasi penerimaan',
-    _Tab.home,
-  ),
-  retur(
-    'Retur',
-    'Retur Barang',
-    'Ajukan pengembalian ke distributor.',
-    'Kirim retur',
-    _Tab.history,
-  );
-
-  const _TokoKind(this.label, this.title, this.subtitle, this.action, this.tab);
-  final String label, title, subtitle, action;
-  final _Tab tab;
-}
-
-class _TokoEntry {
-  const _TokoEntry(
-    this.kind,
-    this.id,
-    this.summary,
-    this.status, [
-    this.note = '',
-  ]);
-
-  final _TokoKind kind;
-  final String id, summary, status, note;
-  String get title => '${kind.label} $id';
-  bool get pending => const {
-    'Menunggu persetujuan',
-    'Dalam pengiriman',
-    'Dalam peninjauan',
-    'Ada selisih',
-  }.contains(status);
-}
-
-typedef _ReturnItem = (String product, String shipment);
-
-class _TokoData {
-  static const _seedRequest = _TokoEntry(
-    _TokoKind.request,
-    '#REQ-012',
-    '$_coffee · 24 unit',
-    'Menunggu persetujuan',
-  );
-
-  final stock = {
-    _coffee: 8,
-    'Teh Melati 250 ml': 64,
-    'Air Mineral 600 ml': 176,
+extension _TokoKindPresentation on TokoKind {
+  (String, String, String, _Tab) get _screen => switch (this) {
+    TokoKind.request => (
+      'Permintaan Barang',
+      'Ajukan stok ke distributor.',
+      'Kirim permintaan',
+      _Tab.request,
+    ),
+    TokoKind.stock => (
+      'Konfirmasi Stok Sisa',
+      'Laporkan jumlah aktual di rak dan gudang.',
+      'Konfirmasi stok sisa',
+      _Tab.boxes,
+    ),
+    TokoKind.receipt => (
+      'Konfirmasi Penerimaan',
+      'Cocokkan barang dengan kiriman dari sales.',
+      'Konfirmasi penerimaan',
+      _Tab.home,
+    ),
+    TokoKind.retur => (
+      'Retur Barang',
+      'Ajukan pengembalian ke distributor.',
+      'Kirim retur',
+      _Tab.history,
+    ),
   };
-  final returnable = <_ReturnItem, int>{(_coffee, '#0241'): 8};
-  final requests = <_TokoEntry>[
-    _seedRequest,
-    const _TokoEntry(
-      _TokoKind.request,
-      '#REQ-011',
-      'Teh Melati 250 ml · 16 unit',
-      'Dalam pengiriman',
-    ),
-    const _TokoEntry(
-      _TokoKind.request,
-      '#REQ-010',
-      'Air Mineral 600 ml · 8 unit',
-      'Selesai',
-    ),
-  ];
-  final history = <_TokoEntry>[
-    _seedRequest,
-    const _TokoEntry(
-      _TokoKind.receipt,
-      '#0241',
-      '8 unit',
-      'Diterima',
-      '$_coffee · 8 unit',
-    ),
-    const _TokoEntry(
-      _TokoKind.retur,
-      '#RET-003',
-      '$_coffee · 2 unit',
-      'Dalam peninjauan',
-    ),
-  ];
-  int _nextRequest = 13;
-  int _nextReturn = 4;
-  int _nextStock = 1;
-  _TokoEntry? receipt;
 
-  int get totalStock => stock.values.fold(0, (sum, count) => sum + count);
-  int get lowStock => stock.values.where((count) => count < 10).length;
-  int get activeRequests => requests.where((entry) => entry.pending).length;
-
-  _TokoEntry save(_TokoKind kind, _TokoInput input) {
-    final (product, shipment) = input.item;
-    final units = '${input.amount} unit';
-    final entry = switch (kind) {
-      _TokoKind.request => _TokoEntry(
-        kind,
-        _id('REQ', _nextRequest++),
-        '$product · $units',
-        'Menunggu persetujuan',
-        input.note,
-      ),
-      _TokoKind.stock => _TokoEntry(
-        kind,
-        _id('STK', _nextStock++),
-        '$product · $units',
-        'Jumlah aktual tercatat',
-        'Sebelumnya tercatat ${stock[product]} unit.',
-      ),
-      _TokoKind.receipt => _TokoEntry(
-        kind,
-        '#0248',
-        '${input.amount + input.second} unit diterima',
-        input.note.isEmpty ? 'Diterima' : 'Ada selisih',
-        '$_tea: $units dari 10 unit.\n$_coffee: ${input.second} unit dari 6 unit.${input.note.isEmpty ? '' : '\nAlasan: ${input.note}'}',
-      ),
-      _TokoKind.retur => _TokoEntry(
-        kind,
-        _id('RET', _nextReturn++),
-        '$product · $units',
-        'Dalam peninjauan',
-        'Pengiriman $shipment. Alasan: ${input.note}',
-      ),
-    };
-    switch (kind) {
-      case _TokoKind.request:
-        requests.insert(0, entry);
-      case _TokoKind.stock:
-        stock[product] = input.amount;
-      case _TokoKind.receipt:
-        receipt = entry;
-        stock.update(
-          _tea,
-          (n) => n + input.amount,
-          ifAbsent: () => input.amount,
-        );
-        stock[_coffee] = stock[_coffee]! + input.second;
-        returnable[(_tea, '#0248')] = input.amount;
-        returnable[(_coffee, '#0248')] = input.second;
-      case _TokoKind.retur:
-        returnable[input.item] = returnable[input.item]! - input.amount;
-    }
-    history.insert(0, entry);
-    return entry;
-  }
-
-  String _id(String prefix, int number) =>
-      '#$prefix-${number.toString().padLeft(3, '0')}';
+  String get title => _screen.$1;
+  String get subtitle => _screen.$2;
+  String get action => _screen.$3;
+  _Tab get tab => _screen.$4;
 }
-
-typedef _TokoInput = ({_ReturnItem item, int amount, int second, String note});
 
 extension _TokoPages on _DashboardScreenState {
+  Iterable<TokoOrder> get _tokoShipments =>
+      _tokoData.orders.reversed.where((order) => order.shipmentId != null);
+
+  bool get _noShipments =>
+      !_workspace.hasSeedShipments && _tokoShipments.isEmpty;
+
+  List<Widget> _toko() => [
+    if (_tokoData.stock.isEmpty)
+      const _HandoffStateCard(
+        'Belum ada stok tercatat',
+        'Stok Toko muncul setelah barang diterima.',
+        'stoq-boxes',
+      )
+    else
+      StoqSurface(
+        dark: true,
+        radius: 22,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+        onTap: () => _select(_Tab.boxes),
+        child: Row(
+          children: [
+            const CircleAvatar(
+              radius: 24,
+              backgroundColor: Color(0x22FFFFFF),
+              child: StoqIcon(
+                'stoq-archive',
+                color: Color(0xFFC5F65B),
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Stok saat ini', style: _body(14, color: _navInk)),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${_tokoData.totalStock} unit',
+                    style: _heading(26, color: Colors.white, height: 1.23),
+                  ),
+                ],
+              ),
+            ),
+            const StoqIcon('stoq-chevron', color: _navInk, size: 12),
+          ],
+        ),
+      ),
+    _space,
+    _metrics([
+      ('${_tokoData.lowStock}', 'Hampir habis'),
+      ('${_tokoData.activeRequests}', 'Permintaan aktif'),
+    ], padding: 16),
+    _space,
+    Row(
+      children: [
+        const Expanded(child: _SectionTitle('Pengiriman')),
+        Flexible(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _openTracking,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+              ),
+              child: Text(
+                'Lihat semua',
+                textAlign: TextAlign.end,
+                style: _body(14, color: stoqInk, bold: true),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+    ..._shipmentRows(),
+  ];
+
+  List<Widget> _shipmentRows() => [
+    if (_noShipments) _tokoEmptyShipments,
+    for (final order in _tokoShipments) ...[
+      _InfoRow(
+        'Pengiriman ${order.shipmentId}',
+        'stoq-boxes',
+        detail: _linkedShipmentDetail(order),
+        onTap: () => _openLinkedShipment(context, order),
+      ),
+      _smallSpace,
+    ],
+    if (_workspace.hasSeedShipments)
+      for (final (index, (name, detail, status, icon, colors))
+          in _deliveries.indexed)
+        Padding(
+          padding: EdgeInsets.only(bottom: name == _deliveries.last.$1 ? 0 : 8),
+          child: _InfoRow(
+            name,
+            icon,
+            detail: index == 0 && _tokoData.receipt != null
+                ? _deliveryDescription(index)
+                : detail,
+            trailing: index == 0 && _tokoData.receipt != null
+                ? _Tag(_tokoData.receipt!.status, const (
+                    Color(0xFFC9F1DD),
+                    Color(0xFF13533B),
+                  ))
+                : _Tag(status, colors),
+            onTap: () => _openDelivery(context, index),
+          ),
+        ),
+  ];
+
   String get _tokoTabTitle => switch (_tab) {
     _Tab.request => 'Daftar Permintaan',
     _Tab.boxes => 'Daftar Stok',
@@ -189,7 +205,7 @@ extension _TokoPages on _DashboardScreenState {
   String get _tokoTabSubtitle => switch (_tab) {
     _Tab.request => 'Pantau status permintaan stok.',
     _Tab.boxes =>
-      _tokoData.stock.isEmpty
+      _tokoData.stock.isEmpty || _readFor(_Tab.boxes)?.hasCache == false
           ? 'Persediaan produk di toko.'
           : '${_tokoData.totalStock} unit tercatat di toko.',
     _ => 'Permintaan, penerimaan, dan retur toko.',
@@ -198,21 +214,24 @@ extension _TokoPages on _DashboardScreenState {
   Widget? _tokoTabAction() => switch (_tab) {
     _Tab.request => _action(
       'Buat permintaan',
-      () => _openTokoForm(_TokoKind.request),
+      () => _openTokoForm(TokoKind.request),
     ),
     _Tab.boxes when _tokoData.stock.isEmpty => _action(
       'Buka pengiriman',
       _openTracking,
     ),
+    _Tab.history when _historyFilter != null && _filteredTokoHistory.isEmpty =>
+      _action('Tampilkan semua transaksi', () => _filterHistory(null)),
     _Tab.history => _action('Lacak pengiriman', _openTracking, primary: false),
     _ => null,
   };
 
   List<Widget> _tokoRequests() => [
     if (_tokoData.requests.isEmpty)
-      const _TokoCard(
+      const _HandoffStateCard(
         'Belum ada permintaan',
         'Buat permintaan ketika toko memerlukan tambahan stok.',
+        'stoq-request',
       ),
     for (final entry in _tokoData.requests)
       _TokoCard(
@@ -224,28 +243,36 @@ extension _TokoPages on _DashboardScreenState {
       ),
   ];
 
-  List<Widget> _tokoStock() => [
-    if (_tokoData.stock.isEmpty)
-      const _TokoCard(
+  List<Widget> _tokoStock({bool disabled = false}) => [
+    if (_tokoData.stock.isEmpty) ...[
+      const _HandoffStateCard(
         'Belum ada stok tercatat',
         'Stok akan muncul setelah kamu mencatat barang yang diterima dari Sales.',
+        'stoq-boxes',
       ),
+      _space,
+      ..._handoffShortcuts(true),
+    ],
     for (final MapEntry(key: product, value: count) in _tokoData.stock.entries)
       _TokoCard(
         product,
         '$count unit tercatat',
-        status: count < 10 ? 'Hampir habis · Konfirmasi stok' : 'Stok cukup',
+        status: count < 10
+            ? (disabled ? 'Hampir habis' : 'Hampir habis · Konfirmasi stok')
+            : 'Stok cukup',
         pending: count < 10,
-        onTap: () => _openTokoForm(_TokoKind.stock, initialProduct: product),
+        onTap: disabled
+            ? null
+            : () => _openTokoForm(TokoKind.stock, initialProduct: product),
       ),
   ];
 
+  Iterable<TokoEntry> get _filteredTokoHistory => _tokoData.history.where(
+    (entry) => _historyFilter == null || entry.kind == _historyFilter,
+  );
+
   List<Widget> _tokoHistory() {
-    final entries = _tokoData.history
-        .where(
-          (entry) => _historyFilter == null || entry.kind == _historyFilter,
-        )
-        .toList();
+    final entries = _filteredTokoHistory;
     return [
       LayoutBuilder(
         builder: (context, constraints) {
@@ -259,11 +286,11 @@ extension _TokoPages on _DashboardScreenState {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final kind in <_TokoKind?>[
+              for (final kind in <TokoKind?>[
                 null,
-                _TokoKind.request,
-                _TokoKind.receipt,
-                _TokoKind.retur,
+                TokoKind.request,
+                TokoKind.receipt,
+                TokoKind.retur,
               ])
                 SizedBox(
                   width: width,
@@ -282,20 +309,16 @@ extension _TokoPages on _DashboardScreenState {
         },
       ),
       const SizedBox(height: 12),
-      if (entries.isEmpty) ...[
-        _TokoCard(
+      if (entries.isEmpty)
+        _HandoffStateCard(
           'Belum ada ${_historyFilter?.label.toLowerCase() ?? 'transaksi'}',
           _historyFilter == null
               ? 'Aktivitas muncul setelah kamu mencatat transaksi pertama.'
+              : _historyFilter == TokoKind.retur
+              ? 'Tidak ada transaksi retur. Pilih Semua untuk melihat permintaan dan penerimaan.'
               : 'Pilih Semua untuk melihat transaksi lain.',
+          'stoq-history',
         ),
-        if (_historyFilter != null)
-          _action(
-            'Tampilkan semua transaksi',
-            () => _filterHistory(null),
-            primary: false,
-          ),
-      ],
       for (final entry in entries)
         _TokoCard(
           _historyFilter == null ? entry.title : entry.id,
@@ -323,30 +346,85 @@ extension _TokoPages on _DashboardScreenState {
       MaterialPageRoute(
         builder: (pageContext) {
           ModalRoute.isCurrentOf(pageContext);
-          final _TokoEntry? receipt = _tokoData.receipt;
+          final TokoEntry? receipt = _tokoData.receipt;
+          final latest = _tokoShipments.firstOrNull;
           return _FieldPage(
             title: 'Lacak Pengiriman',
             subtitle: 'Pantau permintaan dan pengiriman barang.',
             active: _Tab.home,
             onTab: _goTokoTab,
-            action: _action(
-              receipt == null
-                  ? 'Buka pengiriman #0248'
-                  : 'Lihat penerimaan #0248',
-              () => _openDelivery(pageContext, 0),
-            ),
+            action: _workspace.hasSeedShipments
+                ? _action(
+                    receipt == null
+                        ? 'Buka pengiriman #0248'
+                        : 'Lihat penerimaan #0248',
+                    () => _openDelivery(pageContext, 0),
+                  )
+                : latest == null
+                ? _action(
+                    'Buka daftar permintaan',
+                    () => _goTokoTab(_Tab.request),
+                  )
+                : _action(
+                    '${latest.receipt == null ? 'Buka pengiriman' : 'Lihat penerimaan'} ${latest.shipmentId}',
+                    () => _openLinkedShipment(pageContext, latest),
+                  ),
             children: [
-              for (final (index, delivery) in _deliveries.indexed)
+              if (_noShipments) _tokoEmptyShipments,
+              for (final order in _tokoShipments)
                 _TokoCard(
-                  delivery.$1,
-                  _deliveryDescription(index),
-                  onTap: () => _openDelivery(pageContext, index),
+                  'Pengiriman ${order.shipmentId}',
+                  _linkedShipmentDetail(order),
+                  onTap: () => _openLinkedShipment(pageContext, order),
                 ),
+              if (_workspace.hasSeedShipments)
+                for (final (index, delivery) in _deliveries.indexed)
+                  _TokoCard(
+                    delivery.$1,
+                    _deliveryDescription(index),
+                    onTap: () => _openDelivery(pageContext, index),
+                  ),
             ],
           );
         },
       ),
     );
+  }
+
+  static const _tokoEmptyShipments = _HandoffStateCard(
+    'Belum ada pengiriman',
+    'Pengiriman muncul setelah permintaan barang dijadwalkan.',
+    'stoq-delivery',
+  );
+
+  String _linkedShipmentDetail(TokoOrder order) =>
+      '${order.entry.id} · ${order.receipt?.summary ?? (order.handedOver == null ? order.product : '${order.handedOver} unit diserahkan')} · ${order.entry.status}';
+
+  void _openLinkedShipment(BuildContext from, TokoOrder order) {
+    if (order.receipt case final receipt?) {
+      _openTokoEntry(from, receipt, _Tab.home);
+    } else if ((order.handedOver ?? 0) > 0) {
+      _openTokoForm(TokoKind.receipt, from: from, order: order);
+    } else {
+      Navigator.of(from).push<void>(
+        MaterialPageRoute(
+          builder: (_) => _FieldPage(
+            title: 'Pengiriman ${order.shipmentId}',
+            subtitle: _linkedShipmentDetail(order),
+            active: _Tab.home,
+            onTab: _goTokoTab,
+            children: [
+              _TokoCard(
+                order.entry.status,
+                order.handedOver == 0
+                    ? 'Sales tidak menyerahkan barang. Tidak ada stok yang perlu dicatat.'
+                    : 'Konfirmasi tersedia setelah Sales mencatat barang yang diserahkan.',
+              ),
+            ],
+          ),
+        ),
+      );
+    }
   }
 
   String _deliveryDescription(int index) => switch (index) {
@@ -362,7 +440,7 @@ extension _TokoPages on _DashboardScreenState {
     if (index == 0) {
       final receipt = _tokoData.receipt;
       if (receipt == null) {
-        _openTokoForm(_TokoKind.receipt, from: from);
+        _openTokoForm(TokoKind.receipt, from: from);
       } else {
         _openTokoEntry(from, receipt, _Tab.home);
       }
@@ -376,18 +454,17 @@ extension _TokoPages on _DashboardScreenState {
           active: _Tab.home,
           onTab: _goTokoTab,
           action:
-              index == 1 && (_tokoData.returnable[(_coffee, '#0241')] ?? 0) > 0
+              index == 1 && (_tokoData.returnable[(coffee, '#0241')] ?? 0) > 0
               ? _action(
                   'Retur barang',
-                  () =>
-                      _openTokoForm(_TokoKind.retur, initialShipment: '#0241'),
+                  () => _openTokoForm(TokoKind.retur, initialShipment: '#0241'),
                 )
               : null,
           children: [
             _TokoCard(
               index == 1 ? 'Diterima' : 'Dalam perjalanan',
               index == 1
-                  ? '$_coffee · 8 unit tercatat di toko.'
+                  ? '$coffee · 8 unit tercatat di toko.'
                   : 'Konfirmasi tersedia setelah barang tiba di toko.',
             ),
           ],
@@ -396,7 +473,7 @@ extension _TokoPages on _DashboardScreenState {
     );
   }
 
-  void _openTokoEntry(BuildContext from, _TokoEntry entry, _Tab active) =>
+  void _openTokoEntry(BuildContext from, TokoEntry entry, _Tab active) =>
       Navigator.of(from).push<void>(
         MaterialPageRoute(
           builder: (_) => _FieldPage(
@@ -416,10 +493,11 @@ extension _TokoPages on _DashboardScreenState {
       );
 
   void _openTokoForm(
-    _TokoKind kind, {
+    TokoKind kind, {
     BuildContext? from,
     String? initialProduct,
     String? initialShipment,
+    TokoOrder? order,
   }) {
     Navigator.of(from ?? context).push<void>(
       MaterialPageRoute(
@@ -428,12 +506,19 @@ extension _TokoPages on _DashboardScreenState {
           data: _tokoData,
           initialProduct: initialProduct,
           initialShipment: initialShipment,
+          order: order,
           onTab: _goTokoTab,
           onSave: (input) {
-            late final _TokoEntry entry;
-            _updateDashboard(() => entry = _tokoData.save(kind, input));
+            TokoEntry? entry;
+            _updateDashboard(
+              () => entry = _operations.saveToko(kind, input, order: order),
+            );
+            if (entry == null) {
+              Navigator.of(pageContext).pop();
+              return;
+            }
             Navigator.of(pageContext).pushReplacement<void, void>(
-              MaterialPageRoute(builder: (_) => _tokoResult(entry)),
+              MaterialPageRoute(builder: (_) => _tokoResult(entry!)),
             );
           },
         ),
@@ -441,24 +526,24 @@ extension _TokoPages on _DashboardScreenState {
     );
   }
 
-  Widget _tokoResult(_TokoEntry entry) {
+  Widget _tokoResult(TokoEntry entry) {
     final (title, status, description) = switch (entry.kind) {
-      _TokoKind.request => (
+      TokoKind.request => (
         'Permintaan Terkirim',
         entry.status,
         'Permintaan ${entry.id} tercatat di demo. Pantau statusnya di Daftar Permintaan.',
       ),
-      _TokoKind.stock => (
+      TokoKind.stock => (
         'Stok Diperbarui',
         entry.status,
         '${entry.summary} tercatat di stok demo. ${entry.note}',
       ),
-      _TokoKind.receipt => (
+      TokoKind.receipt => (
         'Penerimaan Tercatat',
         '${entry.summary}${entry.pending ? ' · Ada selisih' : ''}',
         entry.note,
       ),
-      _TokoKind.retur => (
+      TokoKind.retur => (
         'Retur Terkirim',
         'Retur sedang ditinjau',
         'Pengajuan ${entry.summary} tercatat di demo. ${entry.note}',
@@ -466,7 +551,7 @@ extension _TokoPages on _DashboardScreenState {
     };
     return _FieldPage(
       title: title,
-      subtitle: entry.kind == _TokoKind.receipt
+      subtitle: entry.kind == TokoKind.receipt
           ? 'Pengiriman ${entry.id}'
           : entry.summary,
       active: _Tab.history,
@@ -519,181 +604,6 @@ extension _TokoPages on _DashboardScreenState {
   }
 }
 
-class _FieldPage extends StatelessWidget {
-  const _FieldPage({
-    required this.title,
-    required this.subtitle,
-    required this.active,
-    required this.onTab,
-    required this.children,
-    this.action,
-    this.back = true,
-    this.tabs = _tokoTabs,
-    this.roleLabel = 'Mitra Toko',
-    this.backIcon = 'stoq-toko-back',
-  });
-
-  final String title, subtitle;
-  final String roleLabel, backIcon;
-  final List<_Tab> tabs;
-  final _Tab active;
-  final ValueChanged<_Tab> onTab;
-  final List<Widget> children;
-  final Widget? action;
-  final bool back;
-
-  @override
-  Widget build(BuildContext context) {
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final inline =
-        keyboard ||
-        MediaQuery.sizeOf(context).height < 500 ||
-        MediaQuery.textScalerOf(context).scale(15) > 23;
-    final top = MediaQuery.paddingOf(context).top == 0 ? 20.0 : 4.0;
-    final footer = action;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
-      child: Scaffold(
-        body: StoqBackdrop(
-          child: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 500),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: EdgeInsets.only(top: top, bottom: 12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  minHeight: 44,
-                                ),
-                                child: Row(
-                                  children: [
-                                    if (back) ...[
-                                      IconButton(
-                                        onPressed: () =>
-                                            Navigator.maybePop(context),
-                                        tooltip: 'Kembali',
-                                        style: IconButton.styleFrom(
-                                          minimumSize: const Size.square(44),
-                                          backgroundColor: const Color(
-                                            0xB3FFFFFF,
-                                          ),
-                                          side: const BorderSide(
-                                            color: Colors.white,
-                                          ),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(
-                                              14,
-                                            ),
-                                          ),
-                                        ),
-                                        icon: StoqIcon(backIcon, size: 18),
-                                      ),
-                                      const SizedBox(width: 12),
-                                    ],
-                                    Expanded(
-                                      child: Text('STOQ', style: _heading(18)),
-                                    ),
-                                    Flexible(
-                                      child: Align(
-                                        alignment: Alignment.centerRight,
-                                        child: _Tag(roleLabel, (
-                                          Colors.white.withValues(alpha: .68),
-                                          _green,
-                                        )),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              _space,
-                              Semantics(
-                                header: true,
-                                child: Text(title, style: _heading(24)),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(subtitle, style: _body(14)),
-                              _space,
-                              ...children,
-                              _smallSpace,
-                              Text('Data demo', style: _body(12)),
-                              if (inline && footer != null) ...[_space, footer],
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (!inline && footer != null) ...[
-                        SizedBox(width: double.infinity, child: footer),
-                        _space,
-                      ],
-                      if (!keyboard) ...[
-                        _dashboardNav(tabs, active, onTab),
-                        _space,
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _TokoCard extends StatelessWidget {
-  const _TokoCard(
-    this.title,
-    this.subtitle, {
-    this.status,
-    this.pending = false,
-    this.dark = false,
-    this.onTap,
-  });
-
-  final String title, subtitle;
-  final String? status;
-  final bool pending, dark;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: StoqSurface(
-      dark: dark,
-      radius: dark ? 22 : 18,
-      onTap: onTap,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            title,
-            style: _body(16, color: dark ? Colors.white : stoqInk, bold: true),
-          ),
-          const SizedBox(height: 4),
-          Text(subtitle, style: _body(14, color: dark ? _navInk : stoqMuted)),
-          if (status case final label?) ...[
-            const SizedBox(height: 6),
-            Text(
-              label,
-              style: _body(14, color: pending ? _brown : _green, bold: true),
-            ),
-          ],
-        ],
-      ),
-    ),
-  );
-}
-
 class _TokoForm extends StatefulWidget {
   const _TokoForm({
     required this.kind,
@@ -702,12 +612,14 @@ class _TokoForm extends StatefulWidget {
     required this.onSave,
     this.initialProduct,
     this.initialShipment,
+    this.order,
   });
-  final _TokoKind kind;
-  final _TokoData data;
+  final TokoKind kind;
+  final TokoState data;
   final String? initialProduct, initialShipment;
+  final TokoOrder? order;
   final ValueChanged<_Tab> onTab;
-  final ValueChanged<_TokoInput> onSave;
+  final ValueChanged<TokoInput> onSave;
 
   @override
   State<_TokoForm> createState() => _TokoFormState();
@@ -720,35 +632,48 @@ class _TokoFormState extends State<_TokoForm> {
   final _submitFocus = FocusNode();
   final _fields = List.generate(3, (_) => GlobalKey<FormFieldState<String>>());
   late final TextEditingController _amount, _second, _note;
-  late final List<_ReturnItem> _items;
-  late _ReturnItem _item;
+  late final List<ReturnItem> _items;
+  late ReturnItem _item;
   String _reason = _reasons.first;
   bool _saving = false;
 
-  _TokoKind get _kind => widget.kind;
+  TokoKind get _kind => widget.kind;
   int get _limit => widget.data.returnable[_item] ?? 0;
+  Map<String, int> get _sent => widget.order == null
+      ? widget.data.manifest
+      : {widget.order!.product: widget.order!.handedOver!};
+  MapEntry<String, int> get _firstSent => _sent.entries.first;
+  MapEntry<String, int>? get _secondSent => _sent.entries.skip(1).firstOrNull;
 
   @override
   void initState() {
     super.initState();
     final data = widget.data;
-    _items = _kind == _TokoKind.retur
+    _items = _kind == TokoKind.retur
         ? [
             for (final entry in data.returnable.entries)
               if (entry.value > 0) entry.key,
           ]
-        : [for (final product in data.stock.keys) (product, '')];
-    _item = (widget.initialProduct ?? _coffee, widget.initialShipment ?? '');
+        : [
+            for (final product
+                in _kind == TokoKind.request
+                    ? {...data.stock.keys, coffee, tea}
+                    : data.stock.keys)
+              (product, ''),
+          ];
+    _item = (widget.initialProduct ?? coffee, widget.initialShipment ?? '');
     if (!_items.contains(_item) && _items.isNotEmpty) _item = _items.first;
     _amount = TextEditingController(
       text: switch (_kind) {
-        _TokoKind.request => '24',
-        _TokoKind.stock => '',
-        _TokoKind.receipt => '${_manifest[_tea]}',
-        _TokoKind.retur => _limit == 1 ? '1' : '2',
+        TokoKind.request => '24',
+        TokoKind.stock => '',
+        TokoKind.receipt => '${_firstSent.value}',
+        TokoKind.retur => _limit == 1 ? '1' : '2',
       },
     );
-    _second = TextEditingController(text: '${_manifest[_coffee]}');
+    _second = TextEditingController(
+      text: '${_kind == TokoKind.receipt ? (_secondSent?.value ?? 0) : 0}',
+    );
     _note = TextEditingController();
   }
 
@@ -771,15 +696,14 @@ class _TokoFormState extends State<_TokoForm> {
 
   String? _difference() {
     final a = _number(_amount.text), b = _number(_second.text);
-    if (a == null ||
-        b == null ||
-        a > _manifest[_tea]! ||
-        b > _manifest[_coffee]!) {
+    final first = _firstSent, second = _secondSent;
+    if (a == null || b == null || a > first.value || b > (second?.value ?? 0)) {
       return null;
     }
     final differences = [
-      if (a != _manifest[_tea]) '${_manifest[_tea]! - a} unit $_tea',
-      if (b != _manifest[_coffee]) '${_manifest[_coffee]! - b} unit $_coffee',
+      if (a != first.value) '${first.value - a} unit ${first.key}',
+      if (second != null && b != second.value)
+        '${second.value - b} unit ${second.key}',
     ];
     return differences.isEmpty ? null : differences.join(' dan ');
   }
@@ -802,17 +726,17 @@ class _TokoFormState extends State<_TokoForm> {
     final input = (
       item: _item,
       amount: _number(_amount.text)!,
-      second: _kind == _TokoKind.receipt ? _number(_second.text)! : 0,
+      second: _kind == TokoKind.receipt ? _number(_second.text)! : 0,
       note: switch (_kind) {
-        _TokoKind.retur => _reason == 'Lainnya' ? note : _reason,
-        _TokoKind.receipt when _difference() == null => '',
+        TokoKind.retur => _reason == 'Lainnya' ? note : _reason,
+        TokoKind.receipt when _difference() == null => '',
         _ => note,
       },
     );
     FocusScope.of(context).unfocus();
     setState(() => _saving = true);
-    if (_kind == _TokoKind.receipt || _kind == _TokoKind.retur) {
-      final receipt = _kind == _TokoKind.receipt;
+    if (_kind == TokoKind.receipt || _kind == TokoKind.retur) {
+      final receipt = _kind == TokoKind.receipt;
       final confirmed = await showModalBottomSheet<bool>(
         context: context,
         isScrollControlled: true,
@@ -890,7 +814,7 @@ class _TokoFormState extends State<_TokoForm> {
 
   @override
   Widget build(BuildContext context) {
-    final canEdit = _items.isNotEmpty || _kind == _TokoKind.receipt;
+    final canEdit = _items.isNotEmpty || _kind == TokoKind.receipt;
     final (product, _) = _item;
     return _FieldPage(
       title: _kind.title,
@@ -905,16 +829,16 @@ class _TokoFormState extends State<_TokoForm> {
             )
           : null,
       children: [
-        if (_kind == _TokoKind.stock)
+        if (_kind == TokoKind.stock)
           _TokoCard(
             'Total stok tercatat',
             '${widget.data.totalStock} unit',
             dark: true,
           ),
-        if (_kind == _TokoKind.receipt)
-          const _TokoCard(
-            'Pengiriman #0248',
-            '2 produk · Dikirim 16 unit',
+        if (_kind == TokoKind.receipt)
+          _TokoCard(
+            'Pengiriman ${widget.order?.shipmentId ?? '#0248'}',
+            '${_sent.length} produk · Dikirim ${_sent.values.fold(0, (sum, units) => sum + units)} unit',
             dark: true,
           ),
         if (!canEdit)
@@ -930,11 +854,10 @@ class _TokoFormState extends State<_TokoForm> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (_kind == _TokoKind.request ||
-                      _kind == _TokoKind.retur) ...[
+                  if (_kind == TokoKind.request || _kind == TokoKind.retur) ...[
                     _fieldLabel(
                       'Produk',
-                      DropdownButtonFormField<_ReturnItem>(
+                      DropdownButtonFormField<ReturnItem>(
                         initialValue: _item,
                         isExpanded: true,
                         decoration: _fieldDecoration('Produk'),
@@ -957,7 +880,7 @@ class _TokoFormState extends State<_TokoForm> {
                     ),
                     _space,
                   ],
-                  if (_kind == _TokoKind.stock) ...[
+                  if (_kind == TokoKind.stock) ...[
                     _fieldLabel(
                       product,
                       Container(
@@ -976,32 +899,34 @@ class _TokoFormState extends State<_TokoForm> {
                   ],
                   _quantity(
                     switch (_kind) {
-                      _TokoKind.request => 'Jumlah yang diminta',
-                      _TokoKind.stock => 'Jumlah aktual',
-                      _TokoKind.receipt =>
-                        '$_tea · dikirim ${_manifest[_tea]} unit',
-                      _TokoKind.retur => 'Jumlah retur',
+                      TokoKind.request => 'Jumlah yang diminta',
+                      TokoKind.stock => 'Jumlah aktual',
+                      TokoKind.receipt =>
+                        '${_firstSent.key} · dikirim ${_firstSent.value} unit',
+                      TokoKind.retur => 'Jumlah retur',
                     },
                     _amount,
                     0,
                     minimum:
-                        _kind == _TokoKind.request || _kind == _TokoKind.retur
+                        _kind == TokoKind.request || _kind == TokoKind.retur
                         ? 1
                         : 0,
                     maximum: switch (_kind) {
-                      _TokoKind.receipt => _manifest[_tea],
-                      _TokoKind.retur => _limit,
+                      TokoKind.receipt => _firstSent.value,
+                      TokoKind.retur => _limit,
                       _ => null,
                     },
                   ),
-                  if (_kind == _TokoKind.receipt) ...[
-                    _space,
-                    _quantity(
-                      '$_coffee · dikirim ${_manifest[_coffee]} unit',
-                      _second,
-                      1,
-                      maximum: _manifest[_coffee],
-                    ),
+                  if (_kind == TokoKind.receipt) ...[
+                    if (_secondSent case final second?) ...[
+                      _space,
+                      _quantity(
+                        '${second.key} · dikirim ${second.value} unit',
+                        _second,
+                        1,
+                        maximum: second.value,
+                      ),
+                    ],
                     _space,
                     _notes(
                       'Alasan selisih (wajib jika berbeda)',
@@ -1014,11 +939,11 @@ class _TokoFormState extends State<_TokoForm> {
                       },
                     ),
                   ],
-                  if (_kind == _TokoKind.request) ...[
+                  if (_kind == TokoKind.request) ...[
                     _space,
                     _notes('Catatan opsional', 'Tulis kebutuhan toko'),
                   ],
-                  if (_kind == _TokoKind.retur) ...[
+                  if (_kind == TokoKind.retur) ...[
                     _space,
                     _fieldLabel(
                       'Alasan retur',
