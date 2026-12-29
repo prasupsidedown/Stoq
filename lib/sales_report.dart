@@ -56,10 +56,16 @@ class _SalesStockReport extends StatefulWidget {
     required this.stock,
     required this.onTab,
     required this.onSave,
+    required this.revisions,
+    required this.onRevise,
+    this.revision,
   });
 
   final Map<(String, String), int> stock;
   final ValueChanged<_Tab> onTab;
+  final _SupervisorReport? revision;
+  final List<_SupervisorReport> revisions;
+  final ValueChanged<_SupervisorReport> onRevise;
   final void Function(
     String location,
     String product,
@@ -82,6 +88,18 @@ class _SalesStockReportState extends State<_SalesStockReport> {
   String _product = _salesProducts.first;
   String? _photoFeedback;
   bool _picking = false, _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.revision case final report?) {
+      _location = report.location;
+      _product = report.product;
+      _amount.text = '${report.actual}';
+      _note.text = report.note;
+      _photos.addAll(report.photos);
+    }
+  }
 
   @override
   void dispose() {
@@ -169,35 +187,60 @@ class _SalesStockReportState extends State<_SalesStockReport> {
   @override
   Widget build(BuildContext context) {
     final last = widget.stock[(_location, _product)];
+    final revision = widget.revision;
     return _salesPage(
-      title: 'Laporan Stok',
-      subtitle: 'Perbarui jumlah stok yang kamu bawa.',
+      title: revision == null ? 'Laporan Stok' : 'Perbaiki Laporan Stok',
+      subtitle: revision?.reference ?? 'Perbarui jumlah stok yang kamu bawa.',
       active: _Tab.boxes,
       onTab: (tab) {
         if (tab != _Tab.boxes) widget.onTab(tab);
       },
       action: _action(
-        _saving ? 'Sedang menyimpan…' : 'Simpan laporan',
+        _saving
+            ? 'Sedang menyimpan…'
+            : revision == null
+            ? 'Simpan laporan'
+            : 'Kirim ulang laporan',
         _picking || _saving ? null : _submit,
       ),
       children: [
+        if (revision == null)
+          for (final report in widget.revisions.where(
+            (r) => r.status == _ReportStatus.returned,
+          )) ...[
+            _InfoRow(
+              'Perbaiki laporan ${report.id}',
+              'stoq-report',
+              detail: report.reason,
+              onTap: () => widget.onRevise(report),
+            ),
+            _smallSpace,
+          ]
+        else
+          _TokoCard('Alasan perbaikan', revision.reason),
         Form(
           key: _form,
           child: _SalesPanel(
             children: [
-              _salesDropdown(
-                'Lokasi stok',
-                _salesLocations,
-                _location,
-                (value) => setState(() => _location = value),
-              ),
+              if (revision == null)
+                _salesDropdown(
+                  'Lokasi stok',
+                  _salesLocations,
+                  _location,
+                  (value) => setState(() => _location = value),
+                )
+              else
+                _SalesField('Lokasi stok', child: _salesReadOnly(_location)),
               const SizedBox(height: 12),
-              _salesDropdown(
-                'Produk',
-                _salesProducts,
-                _product,
-                (value) => setState(() => _product = value),
-              ),
+              if (revision == null)
+                _salesDropdown(
+                  'Produk',
+                  _salesProducts,
+                  _product,
+                  (value) => setState(() => _product = value),
+                )
+              else
+                _SalesField('Produk', child: _salesReadOnly(_product)),
               const SizedBox(height: 12),
               _SalesField(
                 'Stok aktual (unit)',

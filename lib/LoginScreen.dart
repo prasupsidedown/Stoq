@@ -33,6 +33,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController(text: DemoRole.supervisor.email);
   final _password = TextEditingController();
+  final _workspace = DemoWorkspace();
   DemoRole _selectedRole = DemoRole.supervisor;
   bool _hidePassword = true;
 
@@ -58,7 +59,9 @@ class _LoginScreenState extends State<LoginScreen> {
       _password.clear();
       final role = _selectedRole;
       Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => DashboardScreen(role: role)),
+        MaterialPageRoute(
+          builder: (_) => DashboardScreen(role: role, workspace: _workspace),
+        ),
       );
       return;
     }

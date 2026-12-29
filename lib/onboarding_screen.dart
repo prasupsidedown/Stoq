@@ -72,8 +72,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     SizedBox(
                       height: compact ? 4 : math.max(4, 46 - safePadding.top),
                     ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
                         Text(
                           'STOQ',

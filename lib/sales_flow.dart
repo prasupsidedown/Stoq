@@ -5,22 +5,23 @@ const _salesTabs = [_Tab.home, _Tab.tasks, _Tab.boxes, _Tab.history];
 const _mint = (Color(0xFFC9EFDD), Color(0xFF13533B));
 const _mutedMint = (Color(0xFFDDEEE7), Color(0xFF26473C));
 
-enum _SalesJob {
-  delivery(
+class _SalesJob {
+  static const delivery = _SalesJob(
     'KIR-024',
     'Pengiriman Barang',
     'Toko Immortal',
     'Jl. Raya Waru No. 24, Sidoarjo',
     '09.00–11.00',
     {_tea: 10, _coffee: 6},
-  ),
-  pickup(
+  );
+  static const pickup = _SalesJob(
     'RTR-013',
     'Pengambilan Retur',
     'Toko Mexico',
     'Jl. Ahmad Yani No. 18, Sidoarjo',
     '13.00–15.00',
     {_tea: 4},
+    pickupJob: true,
   );
 
   const _SalesJob(
@@ -29,14 +30,22 @@ enum _SalesJob {
     this.store,
     this.address,
     this.time,
-    this.items,
-  );
+    this.items, {
+    this.pickupJob = false,
+    this.planId,
+    this.origin,
+  });
   final String id, title, store, address, time;
   final Map<String, int> items;
-  bool get deliveryJob => this == delivery;
+  final bool pickupJob;
+  final String? planId, origin;
+  bool get deliveryJob => !pickupJob;
   int get units => items.values.fold(0, (a, b) => a + b);
   String get reference => '$id · $store';
-  String get open => deliveryJob ? 'Buka pengiriman' : 'Buka pengambilan retur';
+  String get open => switch (title) {
+    'Realokasi Stok' => 'Buka realokasi stok',
+    _ => deliveryJob ? 'Buka pengiriman' : 'Buka pengambilan retur',
+  };
   String get confirm =>
       deliveryJob ? 'Konfirmasi penyerahan' : 'Konfirmasi pengambilan';
   String get formTitle =>
@@ -64,12 +73,14 @@ class _SalesActivity {
 }
 
 class _SalesData {
+  final jobs = [_SalesJob.delivery, _SalesJob.pickup];
   final completed = <_SalesJob, _SalesActivity>{};
   final recent = <_SalesActivity>[];
   final stock = <(String, String), int>{};
   int get completedCount => 8 + completed.length;
+  int get taskCount => 12 + jobs.where((job) => job.planId != null).length;
   _SalesJob? get next =>
-      _SalesJob.values.where((job) => !completed.containsKey(job)).firstOrNull;
+      jobs.where((job) => !completed.containsKey(job)).firstOrNull;
 
   _SalesActivity recordJob(_SalesJob job, List<int> counts, String note) {
     final units = counts.fold(0, (a, b) => a + b);
@@ -96,23 +107,19 @@ class _SalesData {
     return result;
   }
 
-  _SalesActivity recordStock(
-    String location,
-    String product,
-    int units,
-    String note,
-    List<_SalesPhoto> photos,
-  ) {
+  _SalesActivity recordStock(_SupervisorReport report) {
+    final location = report.location, product = report.product;
+    final units = report.actual, note = report.note;
     stock[(location, product)] = units;
     final result = _SalesActivity(
       location,
       'Pembaruan stok',
       'Tercatat',
-      location,
+      report.reference,
       'Laporan Tersimpan',
       'Stok aktual tercatat',
       'Laporan stok $units unit $product tersimpan di sesi demo.${note.isEmpty ? '' : '\nCatatan: $note'}',
-      photos: photos,
+      photos: report.photos,
     );
     recent.insert(0, result);
     return result;
@@ -164,7 +171,7 @@ extension _SalesPages on _DashboardScreenState {
       _tab == _Tab.tasks ? 'Penugasan AI Agent' : 'Riwayat Aktivitas';
   String get _salesTabSubtitle {
     if (_tab != _Tab.tasks) return 'Lihat aktivitas lapangan yang tercatat.';
-    final pending = _SalesJob.values.length - _salesData.completed.length;
+    final pending = _salesData.jobs.length - _salesData.completed.length;
     return pending == 0
         ? 'Tugas hari ini · Rute Waru'
         : '$pending tugas untuk Rute Waru, disetujui supervisor.';
@@ -182,18 +189,32 @@ extension _SalesPages on _DashboardScreenState {
     }
   }
 
-  void _openSalesStock() => Navigator.of(context).push<void>(
-    MaterialPageRoute(
-      builder: (page) => _SalesStockReport(
-        stock: _salesData.stock,
-        onTab: _goSalesTab,
-        onSave: (location, product, units, note, photos) => _saveSales(
-          page,
-          () => _salesData.recordStock(location, product, units, note, photos),
+  void _openSalesStock([_SupervisorReport? revision]) =>
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (page) => _SalesStockReport(
+            stock: _salesData.stock,
+            revision: revision,
+            revisions: _spv.reports
+                .where((report) => report.status == _ReportStatus.returned)
+                .toList(),
+            onRevise: _openSalesStock,
+            onTab: _goSalesTab,
+            onSave: (location, product, units, note, photos) {
+              final report = _spv.submitStock(
+                location,
+                product,
+                units,
+                note,
+                photos,
+                revision: revision,
+              );
+              if (report == null) return;
+              _saveSales(page, () => _salesData.recordStock(report));
+            },
+          ),
         ),
-      ),
-    ),
-  );
+      );
 
   void _saveSales(BuildContext from, _SalesActivity Function() save) {
     late final _SalesActivity entry;
@@ -223,7 +244,7 @@ extension _SalesPages on _DashboardScreenState {
   );
 
   List<Widget> _salesTasks() => [
-    for (final job in _SalesJob.values) ...[_salesTaskCard(job), _space],
+    for (final job in _salesData.jobs) ...[_salesTaskCard(job), _space],
   ];
 
   Widget _salesTaskCard(_SalesJob job, {bool compact = false}) {
@@ -241,6 +262,13 @@ extension _SalesPages on _DashboardScreenState {
           )
         else ...[
           Text(job.address, style: _body(14)),
+          if (job.planId case final id?) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Terbit dari $id',
+              style: _body(13, color: _green, bold: true),
+            ),
+          ],
           const SizedBox(height: 12),
           _salesPair(
             job.deliveryJob ? 'Muatan' : 'Target pengambilan',
@@ -299,6 +327,10 @@ extension _SalesPages on _DashboardScreenState {
                   Text(job.store, style: _body(18, color: stoqInk, bold: true)),
                   const SizedBox(height: 4),
                   Text(job.address, style: _body(14)),
+                  if (job.origin case final origin?) ...[
+                    _smallSpace,
+                    Text('Asal: $origin', style: _body(14)),
+                  ],
                   const SizedBox(height: 12),
                   _salesPair(
                     'Jadwal',
@@ -501,9 +533,15 @@ class _SalesPanel extends StatelessWidget {
   );
 }
 
-Widget _salesPair(String label, Widget value, {bool strong = false}) => Row(
+Widget _salesPair(
+  String label,
+  Widget value, {
+  bool strong = false,
+  int labelFlex = 1,
+}) => Row(
   children: [
     Expanded(
+      flex: labelFlex,
       child: Text(
         label,
         style: _body(14, color: strong ? stoqInk : stoqMuted, bold: strong),

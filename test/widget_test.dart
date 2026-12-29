@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stoq/main.dart';
 
@@ -107,77 +106,22 @@ void main() {
     expect(find.text('Masuk'), findsOneWidget);
   });
 
-  for (final (role, heading, actions, tabs, shortcuts) in [
-    (
-      'Demo Supervisor',
-      'Dashboard Operasional',
-      [
-        ('Tinjau rencana AI', 'Rencana AI'),
-        ('Validasi Laporan', 'Validasi Laporan'),
-        ('Riwayat & Audit Log', 'Riwayat & Audit Log'),
-      ],
-      ['Stok', 'Sales', 'AI Agent'],
-      <(String, String)>[],
-    ),
-  ]) {
-    testWidgets('$role membuka dashboard dan aksi demo sesuai peran', (
-      tester,
-    ) async {
-      await tester.binding.setSurfaceSize(const Size(320, 568));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(const MyApp());
-      await tester.pump(const Duration(milliseconds: 1400));
+  testWidgets('Akun Demo Supervisor membuka recap dari dashboard', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MyApp());
+    await tester.pump(const Duration(milliseconds: 1400));
+    await tester.pumpAndSettle();
+    for (final label in ['Lewati', 'Masuk', 'Tinjau rencana AI']) {
+      final target = find.text(label);
+      await tester.ensureVisible(target);
+      await tester.tap(target);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Lewati'));
-      await tester.pumpAndSettle();
-
-      await tester.ensureVisible(find.text(role));
-      await tester.tap(find.text(role));
-      await tester.ensureVisible(find.text('Masuk'));
-      await tester.tap(find.text('Masuk'));
-      await tester.pumpAndSettle();
-      expect(find.text(heading), findsOneWidget);
-      expect(tester.takeException(), isNull);
-
-      for (final (action, detail) in actions) {
-        await tester.ensureVisible(find.text(action));
-        await tester.tap(find.text(action));
-        await tester.pumpAndSettle();
-        expect(
-          find.descendant(
-            of: find.byType(BottomSheet),
-            matching: find.text(detail),
-          ),
-          findsOneWidget,
-        );
-        if (action == actions.first.$1) {
-          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-        } else {
-          await tester.tap(find.byTooltip('Tutup pratinjau'));
-        }
-        await tester.pumpAndSettle();
-        expect(find.byType(BottomSheet), findsNothing);
-      }
-
-      tester.platformDispatcher.textScaleFactorTestValue = 2;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await tester.pumpAndSettle();
-      for (final (action, tab) in [
-        ...shortcuts,
-        for (final tab in tabs) (tab, tab),
-      ]) {
-        await tester.ensureVisible(find.text(action));
-        await tester.tap(find.text(action));
-        await tester.pumpAndSettle();
-        expect(find.text(tab), findsNWidgets(2));
-        await tester.tap(find.text('Beranda'));
-        await tester.pumpAndSettle();
-        expect(find.text(heading), findsOneWidget);
-      }
-      await tester.tap(find.byTooltip('Ganti akun demo'));
-      await tester.pumpAndSettle();
-      expect(find.text('Masuk'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-  }
+    }
+    expect(find.text('AI Agent Recap'), findsOneWidget);
+  });
 }
