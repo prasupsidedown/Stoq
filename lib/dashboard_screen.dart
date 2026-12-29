@@ -1,3 +1,6 @@
+import 'dart:ui' as ui;
+
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,6 +8,8 @@ import 'demo_role.dart';
 import 'stoq_surface.dart';
 
 part 'toko_flow.dart';
+part 'sales_flow.dart';
+part 'sales_report.dart';
 
 const _navInk = Color(0xFFE0EDE7);
 const _date = 'Selasa, 22 Desember 2026';
@@ -86,13 +91,14 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   _Tab _tab = _Tab.home;
   final _tokoData = _TokoData();
+  final _salesData = _SalesData();
   _TokoKind? _historyFilter;
 
   void _select(_Tab tab) => setState(() => _tab = tab);
 
   void _filterHistory(_TokoKind? kind) => setState(() => _historyFilter = kind);
 
-  void _recordToko(VoidCallback update) => setState(update);
+  void _updateDashboard(VoidCallback update) => setState(update);
 
   void _showDetail(String title, String description) {
     showModalBottomSheet<void>(
@@ -138,12 +144,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         'Pantau stok, permintaan, dan pengiriman.',
         _tokoTabs,
       ),
-      DemoRole.sales => (
-        'Sales · Rute Waru',
-        'Selamat pagi, Raka',
-        _date,
-        const [_Tab.home, _Tab.tasks, _Tab.boxes, _Tab.history],
-      ),
+      DemoRole.sales => (_salesRole, 'Selamat pagi, Raka', _date, _salesTabs),
       DemoRole.supervisor => (
         'Supervisor',
         'Dashboard Operasional',
@@ -153,10 +154,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     };
     final home = _tab == _Tab.home;
     final toko = widget.role == DemoRole.toko;
+    final sales = widget.role == DemoRole.sales;
     final footer = home
         ? _footer()
         : toko
         ? _tokoTabAction()
+        : sales && _tab == _Tab.tasks
+        ? _action('Catat kunjungan toko', _openSalesVisit)
         : null;
     final inlineActions =
         MediaQuery.textScalerOf(context).scale(13) > 18 ||
@@ -176,7 +180,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     children: [
                       Expanded(
                         child: SingleChildScrollView(
-                          key: toko ? PageStorageKey(_tab) : ValueKey(_tab),
+                          key: toko || sales
+                              ? PageStorageKey(_tab)
+                              : ValueKey(_tab),
                           padding: EdgeInsets.only(top: top, bottom: 12),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -202,6 +208,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                       ? title
                                       : toko
                                       ? _tokoTabTitle
+                                      : sales
+                                      ? _salesTabTitle
                                       : _tab.label,
                                   style: _heading(24),
                                 ),
@@ -212,6 +220,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     ? subtitle
                                     : toko
                                     ? _tokoTabSubtitle
+                                    : sales
+                                    ? _salesTabSubtitle
                                     : 'Pratinjau akun demo',
                                 style: _body(14),
                               ),
@@ -238,7 +248,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         SizedBox(width: double.infinity, child: footer),
                         _space,
                       ],
-                      _dashboardNav(tabs, _tab, _select),
+                      _dashboardNav(tabs, _tab, sales ? _goSalesTab : _select),
                       const SizedBox(height: 16),
                     ],
                   ),
@@ -389,9 +399,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ),
   );
 
-  void _showDelivery() =>
-      _showDetail('Pengiriman barang', 'Toko Immortal · 09.00–11.00\n$_task');
-
   List<Widget> _sales() => [
     StoqSurface(
       dark: true,
@@ -409,7 +416,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               Expanded(
                 child: Text(
-                  '8 / 12',
+                  '${_salesData.completedCount} / 12',
                   style: _heading(32, color: Colors.white, height: 1.2),
                 ),
               ),
@@ -417,7 +424,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 child: Align(
                   alignment: Alignment.centerRight,
                   child: Text(
-                    '4 tugas tersisa',
+                    '${12 - _salesData.completedCount} tugas tersisa',
                     textAlign: TextAlign.end,
                     style: _body(14, color: stoqLime, bold: true),
                   ),
@@ -426,15 +433,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ],
           ),
           _smallSpace,
-          const LinearProgressIndicator(
-            value: 8 / 12,
+          LinearProgressIndicator(
+            value: _salesData.completedCount / 12,
             minHeight: 8,
             color: stoqLime,
-            backgroundColor: Color(0xFF43594F),
+            backgroundColor: const Color(0xFF43594F),
             trackGap: 0,
             stopIndicatorRadius: 0,
-            borderRadius: BorderRadius.all(Radius.circular(4)),
-            semanticsLabel: 'Tugas selesai, 8 dari 12',
+            borderRadius: const BorderRadius.all(Radius.circular(4)),
+            semanticsLabel:
+                'Tugas selesai, ${_salesData.completedCount} dari 12',
           ),
         ],
       ),
@@ -442,7 +450,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _space,
     const _SectionTitle('Tugas berikutnya'),
     _smallSpace,
-    _nextTask(),
+    if (_salesData.next case final job?)
+      _salesTaskCard(job, compact: true)
+    else
+      const _TokoCard(
+        'Tugas rute ini selesai',
+        'Buka riwayat untuk melihat penyerahan dan pengambilan yang telah dicatat.',
+      ),
     _space,
     const _SectionTitle('Akses cepat'),
     _smallSpace,
@@ -451,10 +465,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       'stoq-pin',
       compact: true,
       arrow: 'stoq-next',
-      onTap: () => _showDetail(
-        'Catat kunjungan toko',
-        'Kunjungan berikutnya: Toko Immortal · Jl. Raya Waru No. 24. Pencatatan kunjungan belum terhubung.',
-      ),
+      onTap: _openSalesVisit,
     ),
     _smallSpace,
     _InfoRow(
@@ -556,37 +567,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   List<Widget> _tabContent() => switch (_tab) {
     _Tab.request => _tokoRequests(),
-    _Tab.boxes when widget.role == DemoRole.toko => _tokoStock(),
-    _Tab.boxes || _Tab.stock => [
-      if (widget.role == DemoRole.supervisor)
-        _metrics(const [
-          ('1.248', 'Unit tersedia'),
-          ('4 unit', 'Retur dijadwalkan'),
-        ])
-      else
-        StoqSurface(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            'Muatan pengiriman berikutnya: 16 unit untuk Toko Immortal.',
-            style: _body(14),
-          ),
-        ),
+    _Tab.boxes => _tokoStock(),
+    _Tab.stock => [
+      _metrics(const [
+        ('1.248', 'Unit tersedia'),
+        ('4 unit', 'Retur dijadwalkan'),
+      ]),
     ],
-    _Tab.tasks => [
-      _nextTask(),
-      _space,
-      _action('Buka pengiriman', _showDelivery),
-    ],
+    _Tab.tasks => _salesTasks(),
     _Tab.history when widget.role == DemoRole.toko => _tokoHistory(),
-    _Tab.history => [
-      StoqSurface(
-        padding: const EdgeInsets.all(16),
-        child: Text(
-          '8 dari 12 tugas selesai hari ini. Rincian riwayat belum terhubung.',
-          style: _body(14),
-        ),
-      ),
-    ],
+    _Tab.history => _salesHistory(),
     _Tab.team => [
       _metrics(const [('8 / 12', 'Tugas selesai')]),
       _space,
@@ -649,10 +639,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         );
       },
     ),
-    DemoRole.sales => SizedBox(
-      width: double.infinity,
-      child: _action('Buka pengiriman', _showDelivery),
-    ),
+    DemoRole.sales => _salesHomeAction(),
     DemoRole.supervisor => null,
   };
 }

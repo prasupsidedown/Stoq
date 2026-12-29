@@ -324,7 +324,7 @@ extension _TokoPages on _DashboardScreenState {
         builder: (pageContext) {
           ModalRoute.isCurrentOf(pageContext);
           final _TokoEntry? receipt = _tokoData.receipt;
-          return _TokoPage(
+          return _FieldPage(
             title: 'Lacak Pengiriman',
             subtitle: 'Pantau permintaan dan pengiriman barang.',
             active: _Tab.home,
@@ -370,7 +370,7 @@ extension _TokoPages on _DashboardScreenState {
     }
     Navigator.of(from).push<void>(
       MaterialPageRoute(
-        builder: (_) => _TokoPage(
+        builder: (_) => _FieldPage(
           title: _deliveries[index].$1,
           subtitle: _deliveryDescription(index),
           active: _Tab.home,
@@ -399,7 +399,7 @@ extension _TokoPages on _DashboardScreenState {
   void _openTokoEntry(BuildContext from, _TokoEntry entry, _Tab active) =>
       Navigator.of(from).push<void>(
         MaterialPageRoute(
-          builder: (_) => _TokoPage(
+          builder: (_) => _FieldPage(
             title: entry.title,
             subtitle: entry.summary,
             active: active,
@@ -431,7 +431,7 @@ extension _TokoPages on _DashboardScreenState {
           onTab: _goTokoTab,
           onSave: (input) {
             late final _TokoEntry entry;
-            _recordToko(() => entry = _tokoData.save(kind, input));
+            _updateDashboard(() => entry = _tokoData.save(kind, input));
             Navigator.of(pageContext).pushReplacement<void, void>(
               MaterialPageRoute(builder: (_) => _tokoResult(entry)),
             );
@@ -464,7 +464,7 @@ extension _TokoPages on _DashboardScreenState {
         'Pengajuan ${entry.summary} tercatat di demo. ${entry.note}',
       ),
     };
-    return _TokoPage(
+    return _FieldPage(
       title: title,
       subtitle: entry.kind == _TokoKind.receipt
           ? 'Pengiriman ${entry.id}'
@@ -519,8 +519,8 @@ extension _TokoPages on _DashboardScreenState {
   }
 }
 
-class _TokoPage extends StatelessWidget {
-  const _TokoPage({
+class _FieldPage extends StatelessWidget {
+  const _FieldPage({
     required this.title,
     required this.subtitle,
     required this.active,
@@ -528,9 +528,14 @@ class _TokoPage extends StatelessWidget {
     required this.children,
     this.action,
     this.back = true,
+    this.tabs = _tokoTabs,
+    this.roleLabel = 'Mitra Toko',
+    this.backIcon = 'stoq-toko-back',
   });
 
   final String title, subtitle;
+  final String roleLabel, backIcon;
+  final List<_Tab> tabs;
   final _Tab active;
   final ValueChanged<_Tab> onTab;
   final List<Widget> children;
@@ -589,10 +594,7 @@ class _TokoPage extends StatelessWidget {
                                             ),
                                           ),
                                         ),
-                                        icon: const StoqIcon(
-                                          'stoq-toko-back',
-                                          size: 18,
-                                        ),
+                                        icon: StoqIcon(backIcon, size: 18),
                                       ),
                                       const SizedBox(width: 12),
                                     ],
@@ -602,7 +604,7 @@ class _TokoPage extends StatelessWidget {
                                     Flexible(
                                       child: Align(
                                         alignment: Alignment.centerRight,
-                                        child: _Tag('Mitra Toko', (
+                                        child: _Tag(roleLabel, (
                                           Colors.white.withValues(alpha: .68),
                                           _green,
                                         )),
@@ -632,7 +634,7 @@ class _TokoPage extends StatelessWidget {
                         _space,
                       ],
                       if (!keyboard) ...[
-                        _dashboardNav(_tokoTabs, active, onTab),
+                        _dashboardNav(tabs, active, onTab),
                         _space,
                       ],
                     ],
@@ -890,7 +892,7 @@ class _TokoFormState extends State<_TokoForm> {
   Widget build(BuildContext context) {
     final canEdit = _items.isNotEmpty || _kind == _TokoKind.receipt;
     final (product, _) = _item;
-    return _TokoPage(
+    return _FieldPage(
       title: _kind.title,
       subtitle: _kind.subtitle,
       active: _kind.tab,

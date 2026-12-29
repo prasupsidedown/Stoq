@@ -86,17 +86,28 @@ void main() {
     expect(find.byType(TextFormField), findsNWidgets(2));
   });
 
+  testWidgets('Akun Demo Sales membuka penugasan dari beranda', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MyApp());
+    await tester.pump(const Duration(milliseconds: 1400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Lewati'));
+    await tester.pumpAndSettle();
+    for (final label in ['Demo Sales', 'Masuk', 'Lihat semua penugasan']) {
+      final button = find.text(label);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Penugasan AI Agent'), findsOneWidget);
+    expect(find.text('Buka pengambilan retur'), findsOneWidget);
+    await tester.tap(find.byTooltip('Ganti akun demo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Masuk'), findsOneWidget);
+  });
+
   for (final (role, heading, actions, tabs, shortcuts) in [
-    (
-      'Demo Sales',
-      'Selamat pagi, Raka',
-      [
-        ('Buka pengiriman', 'Pengiriman barang'),
-        ('Catat kunjungan toko', 'Catat kunjungan toko'),
-      ],
-      ['Penugasan', 'Stok', 'Riwayat'],
-      [('Lihat semua penugasan', 'Penugasan')],
-    ),
     (
       'Demo Supervisor',
       'Dashboard Operasional',
