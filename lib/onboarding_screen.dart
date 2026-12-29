@@ -1,8 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import 'LoginScreen.dart';
 import 'intro_theme.dart';
+import 'stoq_surface.dart';
 
 const _slides = [
   (
@@ -54,19 +56,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     final isLast = _page == _slides.length - 1;
+    final safePadding = MediaQuery.paddingOf(context);
     return IntroScaffold(
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 402),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 28),
+            padding: const EdgeInsets.symmetric(horizontal: 22),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final compact = constraints.maxHeight < 700;
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SizedBox(height: compact ? 4 : 24),
+                    SizedBox(
+                      height: compact ? 4 : math.max(4, 46 - safePadding.top),
+                    ),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -80,6 +85,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             foregroundColor: introInk,
                             backgroundColor: const Color(0x8CFFFFFF),
                             side: const BorderSide(color: Color(0xB3FFFFFF)),
+                            minimumSize: const Size(0, 40),
                             padding: const EdgeInsets.symmetric(horizontal: 18),
                           ),
                           child: const Text(
@@ -105,7 +111,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     children: [
                                       ConstrainedBox(
                                         constraints: BoxConstraints(
-                                          minHeight: viewport.maxHeight * 0.66,
+                                          minHeight: viewport.maxHeight * 0.64,
                                         ),
                                         child: Padding(
                                           padding: const EdgeInsets.symmetric(
@@ -129,6 +135,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                           color: introMuted,
                                           fontSize: 16,
                                           height: 1.28,
+                                          letterSpacing: 0,
                                         ),
                                       ),
                                       const SizedBox(height: 12),
@@ -178,7 +185,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ),
                       child: Text(isLast ? 'Mulai Sekarang' : 'Lanjut'),
                     ),
-                    SizedBox(height: compact ? 12 : 38),
+                    SizedBox(
+                      height: compact
+                          ? 12
+                          : math.max(12, 62 - safePadding.bottom),
+                    ),
                   ],
                 );
               },
@@ -265,15 +276,8 @@ class _PreviewIcon extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) {
-    return SvgPicture.asset(
-      'assets/icons/$name.svg',
-      width: size,
-      height: size,
-      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
-      excludeFromSemantics: true,
-    );
-  }
+  Widget build(BuildContext context) =>
+      StoqIcon('stoq-onboard-$name', size: size, color: color);
 }
 
 class _PreviewRow extends StatelessWidget {
@@ -331,7 +335,10 @@ class _PreviewRow extends StatelessWidget {
         ),
         if (badge case final status?) ...[
           const SizedBox(width: 8),
-          Flexible(child: status),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 120),
+            child: status,
+          ),
         ],
       ],
     );

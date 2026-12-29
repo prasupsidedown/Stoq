@@ -58,13 +58,7 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/icons/store.svg
-    - assets/icons/truck.svg
-    - assets/icons/shield-check.svg
-    - assets/icons/eye.svg
-    - assets/icons/eye-off.svg
-    - assets/icons/package.svg
-    - assets/icons/sparkle.svg
+    - assets/icons/
   fonts:
     - family: Montserrat
       fonts:

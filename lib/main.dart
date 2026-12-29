@@ -16,6 +16,7 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(
         colorSchemeSeed: introLime,
         fontFamily: 'Instrument Sans',
+        visualDensity: VisualDensity.standard,
       ),
       home: const SplashScreen(),
     );

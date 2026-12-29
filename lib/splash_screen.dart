@@ -42,7 +42,7 @@ class _SplashScreenState extends State<SplashScreen>
         fit: StackFit.expand,
         children: [
           Align(
-            alignment: const Alignment(0, -0.12),
+            alignment: const Alignment(0, -0.09),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: FittedBox(
@@ -87,6 +87,8 @@ class _SplashScreenState extends State<SplashScreen>
                 builder: (context, child) => LinearProgressIndicator(
                   value: 0.6 + 0.4 * _progress.value,
                   minHeight: 6,
+                  trackGap: 0,
+                  stopIndicatorRadius: 0,
                   borderRadius: BorderRadius.circular(3),
                   color: introLime,
                   backgroundColor: const Color(0x26161616),

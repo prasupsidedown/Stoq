@@ -5,48 +5,19 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
+import 'dashboard_screen.dart';
+import 'demo_role.dart';
+import 'stoq_surface.dart';
 
-const loginAccent = Color(0xFF80E600);
+export 'demo_role.dart';
+
+const loginAccent = stoqLime;
 const _ink = Color(0xFF161814);
-const _muted = Color(0xFF545A53);
-const _glass = Color(0x80FFFFFF);
-const _outline = Color(0xCCFFFFFF);
-const _selectedFill = Color(0x3380E600);
-const _green = Color(0xFF34531C);
-const _glassShadow = BoxShadow(
-  color: Color(0x151B2D19),
-  blurRadius: 16,
-  offset: Offset(0, 8),
-);
-
-enum DemoRole {
-  toko(
-    'Demo Toko',
-    'Request dan monitoring produk',
-    'store',
-    'toko@stoq.example',
-  ),
-  sales(
-    'Demo Sales',
-    'Distribusi dan kunjungan',
-    'truck',
-    'sales@stoq.example',
-  ),
-  supervisor(
-    'Demo Supervisor',
-    'Monitoring dan approval AI',
-    'shield-check',
-    'spv@stoq.example',
-  );
-
-  const DemoRole(this.title, this.description, this.iconName, this.email);
-
-  final String title;
-  final String description;
-  final String iconName;
-  final String email;
-}
+const _muted = stoqMuted;
+const _glass = Color(0xB8FFFFFF);
+const _outline = Colors.white;
+const _selectedFill = Color(0xB8D4FB99);
+const _green = Color(0xFF36551F);
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, this.onLogin, this.onDemoSelected});
@@ -65,6 +36,9 @@ class _LoginScreenState extends State<LoginScreen> {
   DemoRole _selectedRole = DemoRole.supervisor;
   bool _hidePassword = true;
 
+  bool get _isDemo =>
+      widget.onLogin == null && _email.text.trim() == _selectedRole.email;
+
   @override
   void dispose() {
     _email.dispose();
@@ -80,8 +54,16 @@ class _LoginScreenState extends State<LoginScreen> {
       onLogin(_email.text.trim(), _password.text);
       return;
     }
+    if (_isDemo) {
+      _password.clear();
+      final role = _selectedRole;
+      Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => DashboardScreen(role: role)),
+      );
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Autentikasi belum terhubung.')),
+      const SnackBar(content: Text('Login belum terhubung. Pilih akun demo.')),
     );
   }
 
@@ -90,181 +72,155 @@ class _LoginScreenState extends State<LoginScreen> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: Scaffold(
-        body: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFFEAF5DF), Color(0xFFF1F8EF), Color(0xFFE0F4E8)],
-            ),
-          ),
-          child: DecoratedBox(
-            decoration: const BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment.topLeft,
-                radius: 1.4,
-                colors: [
-                  Color(0xFFA4F74A),
-                  Color(0x50AEEB76),
-                  Color(0x00AEF077),
-                ],
-                stops: [0, 0.48, 1],
+        body: StoqBackdrop(
+          child: SafeArea(
+            child: SingleChildScrollView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(
+                22,
+                math.max(0.0, 64 - MediaQuery.paddingOf(context).top),
+                22,
+                19,
               ),
-            ),
-            child: SafeArea(
-              child: SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                padding: EdgeInsets.fromLTRB(
-                  28,
-                  math.max(0.0, 64 - MediaQuery.paddingOf(context).top),
-                  28,
-                  34,
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 346),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const _Brand(),
-                        const SizedBox(height: 22),
-                        AutofillGroup(
-                          child: Form(
-                            key: _form,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _fieldLabel('Email'),
-                                _FieldSurface(
-                                  child: TextFormField(
-                                    controller: _email,
-                                    decoration: _fieldDecoration('Email'),
-                                    keyboardType: TextInputType.emailAddress,
-                                    textInputAction: TextInputAction.next,
-                                    autofillHints: const [
-                                      AutofillHints.username,
-                                    ],
-                                    validator: (value) =>
-                                        value == null ||
-                                            !RegExp(
-                                              r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                                            ).hasMatch(value.trim())
-                                        ? 'Masukkan alamat email yang valid.'
-                                        : null,
-                                  ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 346),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const _Brand(),
+                      const SizedBox(height: 24),
+                      AutofillGroup(
+                        onDisposeAction: AutofillContextAction.cancel,
+                        child: Form(
+                          key: _form,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _fieldLabel('Email'),
+                              TextFormField(
+                                controller: _email,
+                                onChanged: (_) => setState(() {}),
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  letterSpacing: 0,
                                 ),
-                                const SizedBox(height: 18),
-                                _fieldLabel('Password'),
-                                _FieldSurface(
-                                  child: TextFormField(
-                                    controller: _password,
-                                    obscureText: _hidePassword,
-                                    autofillHints: const [
-                                      AutofillHints.password,
-                                    ],
-                                    textInputAction: TextInputAction.done,
-                                    onFieldSubmitted: (_) => _submit(),
-                                    validator: (value) =>
-                                        value == null || value.isEmpty
-                                        ? 'Masukkan password.'
-                                        : null,
-                                    decoration:
-                                        _fieldDecoration(
-                                          'Masukkan password',
-                                        ).copyWith(
-                                          suffixIcon: Padding(
-                                            padding:
-                                                const EdgeInsetsDirectional.only(
-                                                  end: 8,
-                                                ),
-                                            child: IconButton(
-                                              tooltip: _hidePassword
-                                                  ? 'Lihat password'
-                                                  : 'Sembunyikan password',
-                                              onPressed: () => setState(() {
-                                                _hidePassword = !_hidePassword;
-                                              }),
-                                              icon: SvgPicture.asset(
-                                                _hidePassword
-                                                    ? 'assets/icons/eye.svg'
-                                                    : 'assets/icons/eye-off.svg',
-                                                width: 22,
-                                                height: 22,
-                                                colorFilter:
-                                                    const ColorFilter.mode(
-                                                      _ink,
-                                                      BlendMode.srcIn,
-                                                    ),
-                                                excludeFromSemantics: true,
-                                              ),
+                                decoration: _fieldDecoration('Email'),
+                                keyboardType: TextInputType.emailAddress,
+                                textInputAction: TextInputAction.next,
+                                autofillHints: const [AutofillHints.username],
+                                validator: (value) =>
+                                    value == null ||
+                                        !RegExp(
+                                          r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                                        ).hasMatch(value.trim())
+                                    ? 'Masukkan alamat email yang valid.'
+                                    : null,
+                              ),
+                              const SizedBox(height: 20),
+                              _fieldLabel('Password'),
+                              TextFormField(
+                                controller: _password,
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  letterSpacing: 0,
+                                ),
+                                obscureText: _hidePassword,
+                                autofillHints: const [AutofillHints.password],
+                                textInputAction: TextInputAction.done,
+                                onFieldSubmitted: (_) => _submit(),
+                                validator: (value) =>
+                                    !_isDemo && (value == null || value.isEmpty)
+                                    ? 'Masukkan password.'
+                                    : null,
+                                decoration:
+                                    _fieldDecoration(
+                                      _isDemo
+                                          ? 'Opsional untuk demo'
+                                          : 'Masukkan password',
+                                    ).copyWith(
+                                      suffixIcon: Padding(
+                                        padding:
+                                            const EdgeInsetsDirectional.only(
+                                              end: 8,
                                             ),
+                                        child: IconButton(
+                                          tooltip: _hidePassword
+                                              ? 'Lihat password'
+                                              : 'Sembunyikan password',
+                                          onPressed: () => setState(() {
+                                            _hidePassword = !_hidePassword;
+                                          }),
+                                          icon: StoqIcon(
+                                            _hidePassword
+                                                ? 'stoq-login-eye'
+                                                : 'eye-off',
                                           ),
                                         ),
-                                  ),
-                                ),
-                                const SizedBox(height: 24),
-                                FilledButton(
-                                  onPressed: _submit,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: loginAccent,
-                                    foregroundColor: _ink,
-                                    elevation: 4,
-                                    shadowColor: const Color(0x6080E600),
-                                    minimumSize: const Size.fromHeight(56),
-                                    textStyle: const TextStyle(
-                                      fontSize: 17,
-                                      fontFamily: 'Montserrat',
-                                      fontWeight: FontWeight.w700,
+                                      ),
                                     ),
+                              ),
+                              const SizedBox(height: 28),
+                              FilledButton(
+                                onPressed: _submit,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: loginAccent,
+                                  foregroundColor: _ink,
+                                  minimumSize: const Size.fromHeight(48),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
                                   ),
-                                  child: const Text('Masuk'),
+                                  textStyle: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ],
-                            ),
+                                child: const Text('Masuk'),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 22),
-                        const Row(
-                          children: [
-                            Expanded(child: Divider(color: _outline)),
-                            Flexible(
-                              flex: 4,
-                              child: Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 15),
-                                child: Text(
-                                  'Atau coba akun demo',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(color: _muted, fontSize: 14),
-                                ),
+                      ),
+                      const SizedBox(height: 26),
+                      const Row(
+                        children: [
+                          Expanded(child: Divider(color: _outline)),
+                          Flexible(
+                            flex: 4,
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 15),
+                              child: Text(
+                                'Atau coba akun demo',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: _muted, fontSize: 14),
                               ),
                             ),
-                            Expanded(child: Divider(color: _outline)),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        for (final role in DemoRole.values)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: _DemoCard(
-                              role: role,
-                              selected: role == _selectedRole,
-                              onTap: () {
-                                setState(() {
-                                  if (_selectedRole != role ||
-                                      _email.text != role.email) {
-                                    _email.text = role.email;
-                                    _password.clear();
-                                    _hidePassword = true;
-                                  }
-                                  _selectedRole = role;
-                                });
-                                widget.onDemoSelected?.call(role);
-                              },
-                            ),
                           ),
-                      ],
-                    ),
+                          Expanded(child: Divider(color: _outline)),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      for (final role in DemoRole.values)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: _DemoCard(
+                            role: role,
+                            selected: role == _selectedRole,
+                            onTap: () {
+                              setState(() {
+                                if (_selectedRole != role ||
+                                    _email.text != role.email) {
+                                  _email.text = role.email;
+                                  _password.clear();
+                                  _hidePassword = true;
+                                }
+                                _selectedRole = role;
+                              });
+                              widget.onDemoSelected?.call(role);
+                            },
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -288,7 +244,7 @@ Widget _fieldLabel(String text) {
 
 InputDecoration _fieldDecoration(String hint) {
   final border = OutlineInputBorder(
-    borderRadius: BorderRadius.circular(32),
+    borderRadius: BorderRadius.circular(18),
     borderSide: const BorderSide(color: _outline),
   );
   return InputDecoration(
@@ -301,37 +257,9 @@ InputDecoration _fieldDecoration(String hint) {
     border: border,
     enabledBorder: border,
     focusedBorder: border.copyWith(
-      borderSide: const BorderSide(color: loginAccent, width: 2),
+      borderSide: const BorderSide(color: _green, width: 2),
     ),
   );
-}
-
-class _FieldSurface extends StatelessWidget {
-  const _FieldSurface({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        const Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 56,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: Color(0x18FFFFFF),
-              borderRadius: BorderRadius.all(Radius.circular(32)),
-              boxShadow: [_glassShadow],
-            ),
-          ),
-        ),
-        child,
-      ],
-    );
-  }
 }
 
 class _Brand extends StatelessWidget {
@@ -341,29 +269,22 @@ class _Brand extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Container(
+        const SizedBox(
           width: 80,
           height: 80,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: _ink,
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x5582D62B),
-                blurRadius: 48,
-                spreadRadius: 12,
+          child: StoqSurface(
+            dark: true,
+            radius: 22,
+            child: Center(
+              child: Text(
+                'S',
+                style: TextStyle(
+                  color: loginAccent,
+                  fontSize: 36,
+                  fontFamily: 'Montserrat',
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-              _glassShadow,
-            ],
-            borderRadius: BorderRadius.circular(24),
-          ),
-          child: const Text(
-            'S',
-            style: TextStyle(
-              color: loginAccent,
-              fontSize: 36,
-              fontFamily: 'Montserrat',
-              fontWeight: FontWeight.w700,
             ),
           ),
         ),
@@ -403,9 +324,9 @@ class _DemoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(selected ? 20 : 18),
       side: BorderSide(
-        color: selected ? loginAccent : _outline,
+        color: selected ? const Color(0xFF78A744) : _outline,
         width: selected ? 1.5 : 1,
       ),
     );
@@ -414,13 +335,12 @@ class _DemoCard extends StatelessWidget {
       selected: selected,
       child: Material(
         color: selected ? _selectedFill : _glass,
-        elevation: 4,
-        shadowColor: const Color(0x301B2D19),
         surfaceTintColor: Colors.transparent,
         shape: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
+          focusColor: const Color(0x5536551F),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Row(
@@ -432,18 +352,7 @@ class _DemoCard extends StatelessWidget {
                     color: const Color(0xCCFFFFFF),
                     shape: BoxShape.circle,
                   ),
-                  child: Center(
-                    child: SvgPicture.asset(
-                      'assets/icons/${role.iconName}.svg',
-                      width: 24,
-                      height: 24,
-                      colorFilter: const ColorFilter.mode(
-                        _ink,
-                        BlendMode.srcIn,
-                      ),
-                      excludeFromSemantics: true,
-                    ),
-                  ),
+                  child: Center(child: StoqIcon(role.iconName, size: 24)),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
